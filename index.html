@@ -52,6 +52,8 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .stats .streak{padding-right:13px;border-right:1px solid var(--rule)}
 .stats .streak b{margin-right:1px}
 .iconbtn{pointer-events:auto;width:41px;height:41px;border-radius:12px;border:0;background:rgba(255,255,255,.94);box-shadow:var(--lift);display:grid;place-items:center;cursor:pointer;padding:0}
+.hud-tools{display:flex;gap:5px}
+#btnPause,#btnSound{width:44px;height:44px}
 .iconbtn svg{width:21px;height:21px}
 .iconbtn .x{display:none}.iconbtn.off .x{display:block}.iconbtn.off .w{display:none}
 
@@ -319,8 +321,18 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .empty{padding:28px 0 18px;color:var(--ink2);font-size:14px;text-align:center;margin:0}
 .dfoot{padding:10px 16px 15px;border-top:1px solid var(--rule)}
 
-#pause{position:absolute;inset:0;background:rgba(244,249,255,.78);display:grid;place-items:center;text-align:center;cursor:pointer;
+.intro-heading{position:relative}
+.arcade-face{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;color:var(--ink);touch-action:manipulation}
+.arcade-face svg{width:36px;height:36px;filter:drop-shadow(0 1px 1px #fff)}
+.arcade-face:active svg{transform:scale(.93)}
+.arcade-face:focus-visible{outline:3px solid var(--ink)}
+.intro-heading .arcade-face{position:absolute;left:0;top:50%;transform:translateY(-50%)}
+#pause:not([open]){display:none}
+#pause{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;color:var(--ink);background:rgba(244,249,255,.78);display:grid;place-items:center;text-align:center;cursor:pointer;
   font-family:var(--font-doc);font-weight:800;font-size:30px;letter-spacing:.2em}
+#pause::backdrop{background:transparent}
+#pause .arcade-face{margin:18px auto 0}
+#btnContinue{margin-top:14px;padding:10px 22px;width:auto;letter-spacing:0}
 #pause small{display:block;margin-top:10px;font-family:var(--font-ui);font-weight:500;font-size:14px;letter-spacing:0;color:var(--ink2)}
 #fatal,#lost{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;font-size:16px;line-height:1.6;background:var(--sky)}
 #lost{background:rgba(244,249,255,.9)}#lost .cta{margin-top:14px;width:auto;padding:12px 26px}
@@ -328,11 +340,14 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 /* 좁은 화면 */
 @media (max-width:620px){
   #app.deskopen{--freeL:0px}
-  .top,#app.deskopen .top{left:calc(12px + var(--sal));grid-template-columns:auto 1fr;grid-template-areas:"money clock" "right right"}
+  .top,#app.deskopen .top{left:calc(12px + var(--sal));grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"money clock" "stats tools";gap:5px}
+  .money{min-width:0}
+  .clock .bar{width:72px}
+  .hud-tools{grid-area:tools}
+  .right{display:contents}
   #app.deskopen .money{display:flex}
   .clock{justify-self:end}
-  .right{justify-self:stretch;justify-content:space-between}
-  .stats{gap:11px;padding:10px 11px}
+  .stats{grid-area:stats;justify-self:start;max-width:100%;gap:3px 9px;padding:8px 10px;flex-wrap:wrap}
   #stack{top:calc(134px + var(--sat))}
   #reports{position:static;align-self:flex-end}
   #hud.sheeting #btnGrab,#hud.sheeting #btnBack,#hud.sheeting #btnKick,#hud.sheeting #btnOffice{opacity:0;pointer-events:none}
@@ -347,6 +362,14 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
   .dbody{padding:2px 14px 8px}
   .dfoot{padding:8px 14px 10px}
   .dfoot .cta{padding:11px 14px}
+}
+@media (max-width:380px){#stack{top:calc(156px + var(--sat))}}
+@media (min-width:621px) and (max-width:1040px){
+  #app.deskopen .top{grid-template-columns:1fr auto;grid-template-areas:"clock tools" "stats stats"}
+  #app.deskopen .right{display:contents}
+  #app.deskopen .hud-tools{grid-area:tools}
+  #app.deskopen .stats{grid-area:stats;justify-self:end;flex-wrap:wrap}
+  #app.deskopen #stack{top:calc(124px + var(--sat))}
 }
 /* 낮은 가로 화면 (폰을 눕혔을 때) */
 @media (max-height:520px){
@@ -425,6 +448,22 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 </head>
 <body>
 <div id="app">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="arcadeFaceMark" viewBox="0 0 48 48">
+      <path d="M24.00 2.84 C27.19 2.93 30.48 3.49 33.44 4.70 C36.39 5.91 39.79 7.65 41.72 10.08 C43.64 12.51 44.41 16.18 44.97 19.28 C45.53 22.39 45.73 25.72 45.08 28.74 C44.42 31.76 43.07 35.11 41.06 37.40 C39.05 39.69 35.87 41.15 33.03 42.47 C30.19 43.79 27.09 45.14 24.00 45.31 C20.91 45.47 17.40 44.72 14.49 43.46 C11.58 42.19 8.30 40.21 6.54 37.72 C4.78 35.22 4.45 31.57 3.93 28.51 C3.41 25.45 2.76 22.23 3.42 19.37 C4.08 16.52 6.10 13.90 7.91 11.36 C9.72 8.82 11.61 5.56 14.29 4.14 C16.97 2.72 20.81 2.75 24.00 2.84 Z" fill="#221D1F"/>
+      <g stroke="#EFF1EC" stroke-width="2.2" stroke-linecap="round" fill="none">
+        <path d="M13.2 8.4V17.9"/>
+        <path d="M20.4 6.2V16.6"/>
+        <path d="M27.6 6.2V16.6"/>
+        <path d="M34.6 8.8V18.3"/>
+      </g>
+      <g fill="#EFF1EC">
+        <ellipse cx="18.1" cy="25.2" rx="2" ry="2.3"/>
+        <ellipse cx="29.9" cy="25.2" rx="2" ry="2.3"/>
+      </g>
+      <path d="M19.9 32.3a4.6 4.6 0 0 0 8.2 0" fill="none" stroke="#EFF1EC" stroke-width="2.3" stroke-linecap="round"/>
+    </symbol>
+  </svg>
   <canvas id="gl"></canvas>
   <div id="stage" tabindex="-1"></div>
 
@@ -438,14 +477,19 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
       <div class="chip clock"><span id="hDay" class="d">1일차</span><span id="hClock" class="num">09:00</span><i class="bar"><b id="hBar"></b></i></div>
       <div class="right">
         <div class="chip stats"><span id="hStreakWrap" class="streak">무사고<b id="hStreak">0</b>일</span><span class="opt">방지<b id="hFined">0</b></span><span id="hOccurWrap">발생<b id="hOccur">0</b></span><span class="opt">민원<b id="hComp">0</b></span><span id="hDocsWrap" hidden>결재<b id="hDocs">0</b></span></div>
-        <button id="btnSound" class="iconbtn" type="button" aria-label="소리 켜고 끄기" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="#16233c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="#16233c"/><path class="w" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
-        </button>
+        <div class="hud-tools">
+          <button id="btnSound" class="iconbtn" type="button" aria-label="소리 켜고 끄기" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#16233c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="#16233c"/><path class="w" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+          </button>
+          <button id="btnPause" class="iconbtn" type="button" aria-label="일시정지" aria-haspopup="dialog" aria-controls="pause" title="일시정지 (P)">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+          </button>
+        </div>
       </div>
     </div>
     <div id="note"></div>
     <div id="stick"><i></i></div>
-    <div id="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 <kbd>마우스</kbd> 시점 <kbd>Space</kbd> 붙잡기 <kbd>C</kbd> 뒤 보기<span id="keyKick" hidden> <kbd>E</kbd> 킥보드</span><span id="keyOffice" hidden> <kbd>R</kbd> 사무실</span></div>
+    <div id="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 <kbd>마우스</kbd> 시점 <kbd>Space</kbd> 붙잡기 <kbd>C</kbd> 뒤 보기 <kbd>P</kbd> 일시정지<span id="keyKick" hidden> <kbd>E</kbd> 킥보드</span><span id="keyOffice" hidden> <kbd>R</kbd> 사무실</span></div>
     <button id="btnOffice" type="button" hidden>사무실<kbd>R</kbd></button>
     <button id="btnKick" type="button" hidden><span id="kickLabel">타기</span><kbd>E</kbd></button>
     <button id="btnBack" type="button">뒤<br>보기</button>
@@ -490,7 +534,12 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
   <section id="intro" class="paper doc" aria-labelledby="introTitle">
     <div class="docgrid">
       <div>
-        <h1 id="introTitle">임명장</h1>
+        <div class="intro-heading">
+          <h1 id="introTitle">임명장</h1>
+          <a class="arcade-face" href="https://aaffffffffff123-lang.github.io/arcade/" target="_top" aria-label="혐규오락실로 이동" title="혐규오락실">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><use href="#arcadeFaceMark"/></svg>
+          </a>
+        </div>
         <p class="lead">귀하를 한강 ○○대교<br><strong>자살방지사</strong>로 임명합니다.</p>
         <dl class="terms">
           <div><dt>관할</dt><dd>○○대교 동측 중앙 구간</dd></div>
@@ -545,7 +594,16 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
     </div>
   </section>
 
-  <div id="pause" hidden><div>일시 정지<small>화면을 누르면 계속합니다</small></div></div>
+  <dialog id="pause" aria-labelledby="pauseTitle">
+    <div>
+      <div id="pauseTitle">일시정지</div>
+      <button id="btnContinue" class="cta" type="button" autofocus>근무 계속</button>
+      <a class="arcade-face" href="https://aaffffffffff123-lang.github.io/arcade/" target="_top" aria-label="혐규오락실로 이동" title="혐규오락실">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><use href="#arcadeFaceMark"/></svg>
+      </a>
+      <small>오락실로 나가면 오늘 근무는 저장되지 않습니다.</small>
+    </div>
+  </dialog>
   <div id="lost" hidden><div>3D 화면이 멈췄습니다.<button id="btnReload" class="cta" type="button">다시 열기</button></div></div>
   <div id="fatal" hidden><div>3D 화면을 열지 못했습니다.<br>WebGL을 쓸 수 있는 브라우저에서 다시 열어 주세요.</div></div>
 </div>
@@ -5495,6 +5553,13 @@ const Input = {
     this.stage = stage;
     const K = this.keys;
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyP' && G.phase === 'play' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (!e.repeat) { if (G.paused) Game.resume(); else Game.pause(); }
+        return;
+      }
+      if (G.paused) return;
+      if ((e.code === 'Enter' || e.code === 'Space') && e.target.closest?.('.arcade-face, #btnPause')) return;
       if (e.repeat) { if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); return; }
       K[e.code] = true;
       if (!this.enabled) {
@@ -5618,7 +5683,9 @@ const UI = {
     $('btnResume').addEventListener('click', () => Game.resumeSaved());
     $('btnNext').addEventListener('click', () => Game.afterSummary());
     $('btnPromo').addEventListener('click', () => Game.afterPromo());
-    $('pause').addEventListener('click', () => Game.resume());
+    $('btnPause').addEventListener('click', () => Game.pause());
+    $('pause').addEventListener('click', (e) => { if (!e.target.closest('a')) Game.resume(); });
+    $('pause').addEventListener('cancel', (e) => { e.preventDefault(); Game.resume(); });
     const d = new Date();
     this.dateStr = `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
     this.dateLong = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
@@ -5921,7 +5988,14 @@ const UI = {
     this.paper('promo', true);
     this.primaryAction = () => Game.afterPromo();
   },
-  pause(on) { $('pause').hidden = !on; },
+  pause(on) {
+    const dialog = $('pause');
+    if (on) dialog.showModal();
+    else {
+      dialog.close();
+      if (Input.enabled && document.activeElement === $('btnPause')) $('stage').focus();
+    }
+  },
   toggleSound() { const m = !Sfx.isMuted(); Sfx.setMuted(m); $('btnSound').classList.toggle('off', m); $('btnSound').setAttribute('aria-pressed', m ? 'true' : 'false'); },
   fatal() { $('fatal').hidden = false; },
   lostScreen(on) { $('lost').hidden = !on; },
@@ -6219,7 +6293,7 @@ const Game = {
     if (this.hiddenIdle) { this.hiddenIdle = false; Sfx.resume(); }
   },
   pause() {
-    if (G.paused) return;
+    if (G.paused || G.phase !== 'play') return;
     G.paused = true; Sfx.suspend(); Input.releaseAll(); for (const k in Input.keys) Input.keys[k] = false;
     if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* 무시 */ } }
     UI.pause(true);
