@@ -52,7 +52,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .stats .streak{padding-right:13px;border-right:1px solid var(--rule)}
 .stats .streak b{margin-right:1px}
 .iconbtn{pointer-events:auto;width:41px;height:41px;border-radius:12px;border:0;background:rgba(255,255,255,.94);box-shadow:var(--lift);display:grid;place-items:center;cursor:pointer;padding:0}
-.hud-tools{display:flex;gap:5px}
+.hud-tools{display:flex;gap:5px;pointer-events:auto}
 #btnPause,#btnSound{width:44px;height:44px}
 .iconbtn svg{width:21px;height:21px}
 .iconbtn .x{display:none}.iconbtn.off .x{display:block}.iconbtn.off .w{display:none}
@@ -332,7 +332,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
   font-family:var(--font-doc);font-weight:800;font-size:30px;letter-spacing:.2em}
 #pause::backdrop{background:transparent}
 #pause .arcade-face{margin:18px auto 0}
-#btnContinue{margin-top:14px;padding:10px 22px;width:auto;letter-spacing:0}
+#btnContinue{margin:14px auto 0;padding:10px 22px;width:auto;letter-spacing:0}
 #pause small{display:block;margin-top:10px;font-family:var(--font-ui);font-weight:500;font-size:14px;letter-spacing:0;color:var(--ink2)}
 #fatal,#lost{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;font-size:16px;line-height:1.6;background:var(--sky)}
 #lost{background:rgba(244,249,255,.9)}#lost .cta{margin-top:14px;width:auto;padding:12px 26px}
@@ -370,6 +370,18 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
   #app.deskopen .hud-tools{grid-area:tools}
   #app.deskopen .stats{grid-area:stats;justify-self:end;flex-wrap:wrap}
   #app.deskopen #stack{top:calc(124px + var(--sat))}
+}
+@media (min-width:621px) and (max-width:760px){
+  #app:not(.deskopen) .top{grid-template-areas:"money clock tools" "stats stats stats"}
+  #app:not(.deskopen) .right{display:contents}
+  #app:not(.deskopen) .hud-tools{grid-area:tools;justify-self:end}
+  #app:not(.deskopen) .stats{grid-area:stats;justify-self:start}
+  #app:not(.deskopen) #stack{top:calc(126px + var(--sat))}
+}
+@media (min-width:621px) and (max-width:740px) and (min-height:521px){
+  #app.deskopen .top{grid-template-columns:minmax(0,1fr);grid-template-areas:"tools" "clock" "stats";justify-items:end}
+  #app.deskopen .clock{justify-self:end}
+  #app.deskopen #stack{top:calc(204px + var(--sat))}
 }
 /* 낮은 가로 화면 (폰을 눕혔을 때) */
 @media (max-height:520px){
@@ -449,6 +461,30 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 <body>
 <div id="app">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- 에스팀랩의 웃는 온이 아바타. 같은 인쇄 그림을 사원증에도 쓴다. -->
+      <svg id="oniPortrait" xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="58 34 84 84">
+        <defs>
+          <linearGradient id="oniPaper" x2="0" y2="1"><stop stop-color="#fff7fa"/><stop offset="1" stop-color="#ffd6e4"/></linearGradient>
+          <linearGradient id="oniGlass"><stop stop-color="#fff"/><stop offset=".55" stop-color="#edf2f8"/><stop offset="1" stop-color="#c4d2e1"/></linearGradient>
+          <radialGradient id="oniEyeWhite" cx=".38" cy=".32" r=".75"><stop stop-color="#fff"/><stop offset=".72" stop-color="#f4f2f8"/><stop offset="1" stop-color="#c9c1d8"/></radialGradient>
+          <clipPath id="oniCrop"><circle cx="100" cy="76" r="41"/></clipPath>
+        </defs>
+        <g clip-path="url(#oniCrop)">
+          <circle cx="100" cy="76" r="41" fill="url(#oniPaper)"/>
+          <g transform="rotate(-2 100 280)">
+            <path d="M84 140V56a16 16 0 0 1 32 0v84" fill="url(#oniGlass)" stroke="#9eb1c6" stroke-width="1.4"/>
+            <path d="M90.4 114v16" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/>
+            <g fill="#ff8da8" opacity=".75"><ellipse cx="88.6" cy="100" rx="4.6" ry="2.8"/><ellipse cx="111.4" cy="100" rx="4.6" ry="2.8"/></g>
+            <g fill="url(#oniEyeWhite)" stroke="#b3a8c6" stroke-width="1.1"><circle cx="85" cy="81" r="15"/><circle cx="115" cy="81" r="15"/></g>
+            <g fill="#2a1f3d"><circle cx="85" cy="82.5" r="6.8"/><circle cx="115" cy="82.5" r="6.8"/></g>
+            <g fill="#fff"><circle cx="87.3" cy="79.9" r="2.3"/><circle cx="117.3" cy="79.9" r="2.3"/></g>
+            <g fill="none" stroke="#3b2a55" stroke-linecap="round"><path d="M72 60Q84 54 96 59M104 59Q116 54 128 60" stroke-width="4.6"/><path d="M94 106Q100 111 106 106" stroke-width="2.8"/></g>
+          </g>
+        </g>
+        <circle cx="100" cy="76" r="40.8" fill="none" stroke="#be8a9f" stroke-width="1.2"/>
+      </svg>
+    </defs>
     <symbol id="arcadeFaceMark" viewBox="0 0 48 48">
       <path d="M24.00 2.84 C27.19 2.93 30.48 3.49 33.44 4.70 C36.39 5.91 39.79 7.65 41.72 10.08 C43.64 12.51 44.41 16.18 44.97 19.28 C45.53 22.39 45.73 25.72 45.08 28.74 C44.42 31.76 43.07 35.11 41.06 37.40 C39.05 39.69 35.87 41.15 33.03 42.47 C30.19 43.79 27.09 45.14 24.00 45.31 C20.91 45.47 17.40 44.72 14.49 43.46 C11.58 42.19 8.30 40.21 6.54 37.72 C4.78 35.22 4.45 31.57 3.93 28.51 C3.41 25.45 2.76 22.23 3.42 19.37 C4.08 16.52 6.10 13.90 7.91 11.36 C9.72 8.82 11.61 5.56 14.29 4.14 C16.97 2.72 20.81 2.75 24.00 2.84 Z" fill="#221D1F"/>
       <g stroke="#EFF1EC" stroke-width="2.2" stroke-linecap="round" fill="none">
@@ -478,6 +514,9 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
       <div class="right">
         <div class="chip stats"><span id="hStreakWrap" class="streak">무사고<b id="hStreak">0</b>일</span><span class="opt">방지<b id="hFined">0</b></span><span id="hOccurWrap">발생<b id="hOccur">0</b></span><span class="opt">민원<b id="hComp">0</b></span><span id="hDocsWrap" hidden>결재<b id="hDocs">0</b></span></div>
         <div class="hud-tools">
+          <a class="arcade-face" href="https://aaffffffffff123-lang.github.io/arcade/" target="_top" aria-label="혐규오락실로 이동" title="혐규오락실">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><use href="#arcadeFaceMark"/></svg>
+          </a>
           <button id="btnSound" class="iconbtn" type="button" aria-label="소리 켜고 끄기" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="#16233c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="#16233c"/><path class="w" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
           </button>
@@ -537,7 +576,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
         <div class="intro-heading">
           <h1 id="introTitle">임명장</h1>
           <a class="arcade-face" href="https://aaffffffffff123-lang.github.io/arcade/" target="_top" aria-label="혐규오락실로 이동" title="혐규오락실">
-            <svg viewBox="0 0 48 48" aria-hidden="true"><use href="#arcadeFaceMark"/></svg>
+            <svg viewBox="0 0 128 128" aria-hidden="true"><use href="#oniPortrait"/></svg>
           </a>
         </div>
         <p class="lead">귀하를 한강 ○○대교<br><strong>자살방지사</strong>로 임명합니다.</p>
@@ -599,7 +638,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
       <div id="pauseTitle">일시정지</div>
       <button id="btnContinue" class="cta" type="button" autofocus>근무 계속</button>
       <a class="arcade-face" href="https://aaffffffffff123-lang.github.io/arcade/" target="_top" aria-label="혐규오락실로 이동" title="혐규오락실">
-        <svg viewBox="0 0 48 48" aria-hidden="true"><use href="#arcadeFaceMark"/></svg>
+        <svg viewBox="0 0 128 128" aria-hidden="true"><use href="#oniPortrait"/></svg>
       </a>
       <small>오락실로 나가면 오늘 근무는 저장되지 않습니다.</small>
     </div>
@@ -2262,6 +2301,7 @@ function headGeo(L) {
   }
   return merge(p);
 }
+const BADGE_CLIP_Y = 0.27;
 function chestGeo(L) {
   const p = [], w = L.w, top = L.top, a = L.acc, c1 = top.color, c2 = top.color2;
   let tw = 0.4 * w, td = 0.235 * w;
@@ -2293,7 +2333,17 @@ function chestGeo(L) {
   }
   if (a.cross !== undefined) { p.push(xf(box(0.032, 0.66, 0.014, shade(a.cross, 0.8)), 0, 0.26, fz + 0.006, 0, 0, 0.62)); p.push(xf(box(0.032, 0.66, 0.014, shade(a.cross, 0.8)), 0, 0.26, -(fz + 0.006), 0, 0, -0.62)); p.push(xf(rbox(0.17, 0.13, 0.075, 0.03, a.cross, 2), -0.2 * w, 0.03, 0.07)); }
   if (a.tote !== undefined) { p.push(xf(rbox(0.075, 0.27, 0.31, 0.03, a.tote, 2), 0.265 * w, 0.02, 0.0)); p.push(xf(box(0.02, 0.4, 0.03, shade(a.tote, 0.8)), 0.25 * w, 0.27, 0.0, 0, 0, 0.12)); }
-  if (a.lanyard) { for (const s of [1, -1]) p.push(xf(box(0.013, 0.23, 0.008, 0x2a6fdb), s * 0.035, 0.36, fz + (top.type === 'hivis' ? 0.03 : 0.006), 0, 0, s * 0.17)); p.push(xf(box(0.068, 0.092, 0.008, 0xffffff), 0, 0.21, fz + (top.type === 'hivis' ? 0.032 : 0.008))); }
+  if (a.lanyard) {
+    const z = fz + (top.type === 'hivis' ? 0.03 : 0.008);
+    for (const side of [-1, 1]) {
+      const collarX = side * 0.071 * w;
+      p.push(rod(collarX, 0.48, fz - 0.052, collarX, 0.444, z, 0.006, 0x2a6fdb));
+      p.push(rod(collarX, 0.444, z, 0, BADGE_CLIP_Y, z + 0.002, 0.006, 0x2a6fdb));
+    }
+    const player = L.kind === 'player', height = player ? 0.115 : 0.092;
+    p.push(xf(box(0.013, 0.02, 0.01, 0xa3adba), 0, BADGE_CLIP_Y - 0.008, z + 0.004));
+    p.push(xf(box(player ? 0.097 : 0.068, height, 0.009, 0xffffff), 0, BADGE_CLIP_Y - 0.016 - height / 2, z + 0.004));
+  }
   if (a.scarf !== undefined) { p.push(xf(paint(new T.TorusGeometry(0.083, 0.042, 6, 12), a.scarf), 0, 0.482, 0.008, PI / 2, 0, 0)); p.push(xf(rbox(0.075, 0.2, 0.03, 0.012, shade(a.scarf, 0.9), 1), 0.05, 0.36, fz + 0.012, 0, 0, -0.08)); }
   return merge(p);
 }
@@ -2369,6 +2419,13 @@ class Rig {
     const th = thighGeo(look); M(this.hipL, th); M(this.hipR, th);
     this.shod = null; this.bareGeo = null; this.bare = false; this.ankL = this.ankR = null;
     if (look.kind === 'player') {
+      const svg = new XMLSerializer().serializeToString(document.getElementById('oniPortrait'));
+      const ink = new T.TextureLoader().load('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+      ink.colorSpace = T.SRGBColorSpace; ink.anisotropy = 4; ALL_TEX.push(ink);
+      const portrait = new T.Mesh(new T.PlaneGeometry(0.085, 0.085), new T.MeshLambertMaterial({ map: ink, alphaTest: 0.4 }));
+      portrait.name = 'badgePortrait';
+      portrait.position.set(0, BADGE_CLIP_Y - 0.073, 0.235 * w / 2 + 0.04);
+      this.spine.add(portrait);
       const sh = shinOnlyGeo(look), ft = footGeo(look); M(this.knL, sh); M(this.knR, sh);
       this.ankL = J(this.knL, 0, -0.42, 0); this.ankR = J(this.knR, 0, -0.42, 0); M(this.ankL, ft); M(this.ankR, ft);
     } else { const sh = shinGeo(look); this.shinL = M(this.knL, sh); this.shinR = M(this.knR, sh); this.shod = sh; }
