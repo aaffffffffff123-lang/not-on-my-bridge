@@ -119,6 +119,10 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 @keyframes ring{0%{transform:scale(1.16)}100%{transform:scale(1)}}
 
 #marks,#bubbles{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#senseZap{position:absolute;left:0;top:0;width:160px;height:160px;margin:-80px 0 0 -80px;will-change:transform,opacity}
+#senseZap svg{display:block;width:100%;height:100%;overflow:visible}
+#senseZap .o{fill:none;stroke:#16233c;stroke-width:8;stroke-linecap:round;stroke-linejoin:round}
+#senseZap .i{fill:none;stroke:#3fe0ff;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 .mark{position:absolute;left:0;top:0;width:0;height:0}
 .mark b{display:none}
 .mark.alert::before{content:"";position:absolute;left:-13px;top:-13px;width:26px;height:26px;background:var(--warn);border:3px solid #fff;border-radius:6px;box-shadow:0 3px 10px rgba(226,74,54,.5);animation:pulse .6s ease-in-out infinite alternate}
@@ -518,7 +522,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
   <canvas id="gl"></canvas>
   <div id="stage" tabindex="-1"></div>
 
-  <div id="marks"></div>
+  <div id="marks"><div id="senseZap" hidden aria-hidden="true"><svg viewBox="-80 -80 160 160"><path class="o"/><path class="i"/></svg></div></div>
   <div id="bubbles"></div>
   <div id="radar" hidden><span class="cap t">앞</span><i class="lane l"></i><i class="lane r"></i><span class="cap b">뒤</span></div>
 
@@ -853,6 +857,12 @@ const Sfx = (() => {
     for (let i = 0; i < 7; i++) noise(t + i * 0.045, 0.035, { type: 'highpass', f: 2600 + (i % 3) * 900, peak: 0.55 * v, a: 0.002 });
     tone(t, 0.36, { type: 'sawtooth', f: 118, f2: 96, peak: 0.34 * v, a: 0.004, curve: 'lin' }); tone(t, 0.36, { type: 'square', f: 59, peak: 0.22 * v, a: 0.004, curve: 'lin' });
     noise(t + 0.34, 0.2, { f: 5200, f2: 1400, q: 1.2, peak: 0.3 * v });
+  };
+  // 감각이 기운을 처음 잡았을 때: 뒷목이 찌릿한 짧은 소리 (작게)
+  S.tingle = () => {
+    if (!ok()) return; const t = now();
+    for (let i = 0; i < 4; i++) noise(t + i * 0.026 + Math.random() * 0.008, 0.02, { type: 'highpass', f: 4800 + i * 650, peak: 0.13, a: 0.001 });
+    tone(t, 0.11, { type: 'sine', f: 2100, f2: 3300, peak: 0.045, a: 0.002 });
   };
   // 트램펄린·스카이콩콩 튀는 소리 (세기 0~1)
   S.boing = (dist = 0, k = 0.5) => {
@@ -4089,10 +4099,11 @@ const Alerts = {
   clear() { this.list.length = 0; UI.alertDone(null); },
 };
 
-// ── 감각: 방지 횟수가 쌓이면 기운이 느껴진다 (발밑 화살표). 정확하지 않고, 놓치기도 한다. CCTV 가 있는 쪽은 넓고 정확하다. ──
+// ── 감각: 방지 횟수가 쌓이면 기운이 느껴진다 (머리 둘레가 그쪽으로 찌릿한다). 방향은 거의 맞지만 거리와 누구인지는 모르고,
+//    놓치기도 하고 헛짚기도 한다. CCTV 가 있는 쪽은 넓고 정확하다. ──
 const SENSE_FROM = 5;
 const Sense = {
-  target: null, sure: false, str: 0, err: 0, fake: null, fakeT: 0, nextFake: 20, ph: rand(0, 100),
+  target: null, sure: false, str: 0, err: 0, fake: null, fakeT: 0, nextFake: 20, ph: rand(0, 100), lastYaw: 0, tingleT: -9,
   on() { return Org.caught >= SENSE_FROM; },
   range() { return 30 + Math.min(45, (Org.caught - SENSE_FROM) * 2.5); },
   update(dt, time) {
@@ -4118,13 +4129,16 @@ const Sense = {
       }
       best = this.fake;
     } else this.fake = null;
+    // 아무것도 없다가 처음 잡히면 짧게 찌릿한 소리 (몰려와서 대상이 계속 바뀔 때는 울리지 않는다)
+    if (best && !this.target && time - this.tingleT > 1.5) { this.tingleT = time; Sfx.tingle(); }
     this.target = best; this.sure = sure;
     this.str = damp(this.str, best ? 1 : 0, 3, dt);
-    // 바늘은 떨리고 조금씩 빗나간다
-    const A = sure ? 0.05 : 0.5;
-    this.err = A * (Math.sin(time * 0.61 + this.ph) + 0.5 * Math.sin(time * 1.73 + this.ph * 2)) + (sure ? 0.012 : 0.07) * Math.sin(time * 23);
+    // 방향은 거의 맞고 조금씩만 흔들린다 (앞·뒤·옆을 헷갈릴 만큼 빗나가지는 않는다)
+    const A = sure ? 0.03 : 0.14;
+    this.err = A * (Math.sin(time * 0.61 + this.ph) + 0.5 * Math.sin(time * 1.73 + this.ph * 2));
+    if (best) this.lastYaw = this.yaw();
   },
-  // 화살표가 가리키는 방향 (세계 기준, 오차 포함)
+  // 감각이 가리키는 방향 (세계 기준, 오차 포함)
   yaw() {
     const t = this.target; if (!t) return 0;
     const P = Player.actor;
@@ -5263,7 +5277,7 @@ const Player = {
     p.knock(fx, fz, 4.6, supine, supine ? yawOf(-fx, -fz) : yawOf(fx, fz));
     if (off === 'attempt') { // 방지 횟수가 쌓이면 감각이 생긴다
       Org.caught++;
-      if (Org.caught === SENSE_FROM) UI.toast('감각', '발밑 화살표가 가리킵니다. 정확하지 않습니다.');
+      if (Org.caught === SENSE_FROM) UI.toast('감각', '기운이 느껴지는 쪽으로 머리가 찌릿합니다. 정확하지 않습니다.');
     }
     const side = ((a.x - p.x) * -fz + (a.z - p.z) * fx) >= 0 ? 1 : -1;     // 주인공이 놓일 옆쪽
     this.enc = { p, off, billable: !!off, was, wasRole, gear, inZone, tried, back, fx, fz, side, v: 4.6, ox: back ? -fz * side * 0.6 - fx * 0.05 : -fx * 0.74 - fz * side * 0.14, oz: back ? fx * side * 0.6 - fz * 0.05 : -fz * 0.74 + fx * side * 0.14 };
@@ -5650,6 +5664,7 @@ const Cam = {
       const sx = open ? (this.layout === 'wide' ? Math.min(0.2, 215 / this.W) : (this.layout === 'low' ? 0.24 : 0)) : 0;
       const sy = open && this.layout === 'portrait' ? 0.27 : 0;
       this.fixedView(DESK_VIEW[Org.stage], sx, sy);
+      Occlude.update(dt, false);
       return;
     }
     // 킥보드로 달릴 때는 시야가 조금 넓어진다
@@ -5715,6 +5730,36 @@ const Cam = {
     // 좁은 통로에서 카메라가 몸에 바짝 붙으면 몸이 화면을 가리지 않게 감춘다
     const close = Math.hypot(px - tx, py - ty, pz - tz) < 1.5, root = a.rig.root;
     if (root.visible === close) root.visible = !close;
+    Occlude.update(dt, G.phase === 'play');
+  },
+};
+
+// 카메라와 주인공 사이를 지나가는 사람은 반투명하게 한다 (보도가 좁고 사람이 많아 화면 아래를 크게 가린다).
+// 화면에서만 흐리게 한다: 사람의 상태(alpha)와 붙잡기·단속 판정은 그대로다. 붙잡는 중인 사람과 지금 겨눈 사람은 흐리게 하지 않는다.
+const Occlude = {
+  faded: new Set(),
+  update(dt, on) {
+    const k = 1 - Math.exp(-12 * dt), cam = Cam.cam.position, P = Player.actor;
+    let ux = P.x - cam.x, uz = P.z - cam.z;
+    const D = Math.hypot(ux, uz);
+    if (D < 1.4) on = false; else { ux /= D; uz /= D; }
+    const between = (x, z) => {
+      const dx = x - cam.x, dz = z - cam.z, s = dx * ux + dz * uz;
+      return s > 0.4 && s < D - 0.7 && Math.abs(dx * uz - dz * ux) < 0.8;
+    };
+    const one = (rig, base, hide) => {
+      const cur = rig.occ === undefined ? 1 : rig.occ, nv = cur + ((hide ? 0.22 : 1) - cur) * k;
+      if (nv < 0.995) { rig.occ = nv; rig.setAlpha(base * nv); this.faded.add(rig); }
+      else if (cur !== 1) { rig.occ = 1; if (this.faded.delete(rig)) rig.setAlpha(base); }
+    };
+    const e = Player.enc && Player.enc.p, c = Player.cand;
+    for (const p of People.list) {
+      const hide = on && p !== e && p !== c && between(p.x, p.z);
+      one(p.rig, p.alpha, hide);
+      if (p.helper) one(p.helper.rig, p.alpha, hide);
+    }
+    for (const o of Staff.list) one(o.rig, 1, on && o.rig.root.visible && between(o.x, o.z));
+    for (const u of Rescue.units) if (u.m) for (const m of u.m) one(m.rig, 1, on && m.rig.root.visible && between(m.x, m.z));
   },
 };
 
@@ -5958,6 +6003,44 @@ const UI = {
       this.flag('goOn', Player.mode === 'desk', (on) => { $('btnGo').hidden = !on; });
     }
     this.frameMarks();
+    this.frameSense();
+  },
+  // 감각: 기운이 느껴지는 쪽으로 머리 둘레가 찌릿한다. 화면 위쪽이 내가 보는 쪽(앞), 아래쪽이 등 뒤 (왼쪽 띠와 같다).
+  // 거리와 누구인지는 알려 주지 않는다. 급한 사람이면 가닥이 늘고 더 빨리 튄다. CCTV 가 없는 쪽이면 가끔 흐려진다.
+  frameSense() {
+    const el = this.senseEl || (this.senseEl = $('senseZap'));
+    if (G.phase !== 'play' || Player.mode !== 'field' || Sense.str < 0.03) { if (!el.hidden) el.hidden = true; return; }
+    const P = Player.actor, v = this._v, cam = Cam.cam;
+    const hx = P.x, hy = P.y + 1.62 + Math.max(0, P.lift), hz = P.z;
+    v.set(hx, hy, hz).project(cam);
+    if (v.z > 1) { if (!el.hidden) el.hidden = true; return; }
+    const sx = (v.x * 0.5 + 0.5) * Cam.W, sy = (-v.y * 0.5 + 0.5) * Cam.H;
+    // 머리 있는 거리에서 1m 가 화면에서 몇 px 인지로 크기를 맞춘다 (세로 화면 기본 거리에서 1배)
+    const ry = Cam.yaw + (Cam.back ? PI : 0);
+    v.set(hx - Math.cos(ry) * 0.5, hy, hz + Math.sin(ry) * 0.5).project(cam);
+    const ppm = Math.abs((v.x * 0.5 + 0.5) * Cam.W - sx) * 2;
+    const k = clamp(ppm / 86, 0.8, 1.6);
+    // 위가 앞: 화면에서 시계 방향으로 몇 도인지
+    const rot = -angDiff(ry, Sense.lastYaw) * 180 / PI;
+    const t = Sense.target, hot = !!(t && t.urgent && t.urgent());
+    const now = G.time;
+    if (!this.zapT || now - this.zapT > (hot ? 0.05 : 0.08)) { // 가닥을 새로 그려 지지직 튀게 한다
+      this.zapT = now;
+      const angs = hot ? [-38, -13, 13, 38] : [-27, 0, 27], len = hot ? 33 : 27;
+      let d = '';
+      for (const a0 of angs) {
+        const a = (a0 + rand(-5, 5)) * PI / 180, ux = Math.sin(a), uy = -Math.cos(a), nx = Math.cos(a), ny = Math.sin(a);
+        const r0 = 27 + rand(0, 3), L = len + rand(-3, 4), w = rand(4, 6.5) * (chance(0.5) ? 1 : -1);
+        const pts = [[r0, 0], [r0 + L * 0.34, w], [r0 + L * 0.67, -w], [r0 + L, rand(-1.5, 1.5)]];
+        d += pts.map(([r, o], i) => (i ? 'L' : 'M') + (ux * r + nx * o).toFixed(1) + ' ' + (uy * r + ny * o).toFixed(1)).join('');
+      }
+      el.firstChild.children[0].setAttribute('d', d); el.firstChild.children[1].setAttribute('d', d);
+      this.zapOn = Sense.sure || hot || !chance(0.12);                       // CCTV 없이 느끼는 감각은 가끔 흐려진다 (방향은 계속 보이게)
+    }
+    const op = (this.zapOn ? 1 : 0.55) * clamp(Sense.str, 0, 1);
+    el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) rotate(${rot.toFixed(1)}deg) scale(${k.toFixed(2)})`;
+    if (el._op !== op.toFixed(2)) { el._op = op.toFixed(2); el.style.opacity = el._op; }
+    if (el.hidden) el.hidden = false;
   },
   // 화면 위 표시: 긴급 출동 위치, CCTV 위반 표시, 세워 둔 킥보드.
   // 화면에 실제로 보이는 것에만 붙이고, 멀수록 작게 그린다 (화면 밖·등 뒤의 것은 왼쪽 띠가 알려 준다).
@@ -6030,7 +6113,7 @@ const UI = {
     put(P.x, P.z, 'me');
     for (let i = n; i < dots.length; i++) if (!dots[i].hidden) dots[i].hidden = true;
   },
-  hideMarks() { for (const m of this.marks) if (!m.hidden) m.hidden = true; },
+  hideMarks() { for (const m of this.marks) if (!m.hidden) m.hidden = true; const z = $('senseZap'); if (z && !z.hidden) z.hidden = true; },
   // 사람 머리 위에 잠깐 뜨는 글 (고지서 발부·우편 고지)
   anchor(o, h, cls, text, life, follow) {
     if (this.anchors.length > 14) return;
@@ -6330,9 +6413,9 @@ const Desk = {
   },
 };
 
-// ───────────────────────── 80 fx: 먼지·불꽃·충격 고리·표적 표시·감각 화살표 ─────────────────────────
+// ───────────────────────── 80 fx: 먼지·불꽃·충격 고리·표적 표시 ─────────────────────────
 const FX = {
-  dusts: [], rings: [], sparks: [], mark: null, sense: null, scene: null,
+  dusts: [], rings: [], sparks: [], mark: null, scene: null,
   init(scene) {
     this.scene = scene;
     const tex = softDotTex('rgba(255,255,255,0.95)', 'rgba(255,255,255,0)', 64);
@@ -6350,12 +6433,6 @@ const FX = {
     }
     const mk = new T.Mesh(new T.RingGeometry(0.46, 0.58, 30), new T.MeshBasicMaterial({ color: 0xd4ff3a, transparent: true, opacity: 0.95, depthWrite: false }));
     mk.rotation.x = -PI / 2; mk.visible = false; mk.renderOrder = 3; scene.add(mk); this.mark = mk;
-    // 감각 화살표: 발밑에서 기운이 느껴지는 쪽을 가리킨다 (+z 가 앞)
-    const tri = (pts, y, c) => { const g = new T.BufferGeometry(), v = []; for (const [a, b, d] of [[0, 1, 2], [0, 2, 3]]) for (const i of [a, b, d]) v.push(pts[i][0], y, pts[i][1]); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return paint(g, c); };
-    const outer = [[0, 0.78], [-0.46, -0.24], [0, 0.02], [0.46, -0.24]], inner = [[0, 0.63], [-0.33, -0.12], [0, 0.11], [0.33, -0.12]];
-    const sg = merge([tri(outer, 0, 0x16233c), tri(inner, 0.004, 0xd4ff3a)]);
-    const sm = new T.Mesh(sg, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, depthTest: false, side: T.DoubleSide }));   // 몸에 가려도 보이게
-    sm.visible = false; sm.renderOrder = 9; scene.add(sm); this.sense = sm;
   },
   dust(x, y, z, n) {
     let k = 0;
@@ -6404,13 +6481,6 @@ const FX = {
       r.t -= dt; if (r.t <= 0) { r.m.visible = false; continue; }
       const u = 1 - r.t / 0.28; r.m.scale.setScalar(0.4 + u * 2.3); r.m.material.opacity = 0.85 * (1 - u); r.m.quaternion.copy(cam.quaternion);
     }
-    // 감각 화살표
-    const sm = this.sense;
-    if (Sense.str > 0.03 && Sense.target && Player.mode === 'field') {
-      const P = Player.actor, ang = Sense.yaw(), r = 1.5 + 0.07 * Math.sin(time * 5);
-      sm.visible = true; sm.position.set(P.x + Math.sin(ang) * r, groundY(P.x) + 0.06, P.z + Math.cos(ang) * r); sm.rotation.y = ang;
-      sm.material.opacity = 0.95 * Sense.str;
-    } else sm.visible = false;
     const c = Player.cand;
     if (c && (Player.st === 'move' || Player.st === 'ride')) {
       this.mark.visible = true; this.mark.position.set(clamp(c.x, -BR.WALK, BR.WALK), c.y + 0.03, c.z);
