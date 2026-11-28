@@ -470,6 +470,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
   .ledger th,.ledger td{padding-top:6px;padding-bottom:6px}
 }
 @media (prefers-reduced-motion:reduce){.doc,.sheet,.desk,.toast,.slip,.pop,.money .num.bump,#notice,#alert{animation-duration:.01s !important;transition-duration:.01s !important}}
+#endingScreen{position:fixed;inset:0;z-index:9999;width:100%;height:100%;border:0;background:#172338}
 </style>
 </head>
 <body>
@@ -783,7 +784,7 @@ const Sfx = (() => {
   S.unlock = () => { init(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); startAmb(); };
   S.suspend = () => { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); };
   S.resume = () => { if (ctx && ctx.state !== 'running' && !muted) ctx.resume().catch(() => {}); };
-  S.setMuted = (m) => { muted = m; if (!ctx) return; if (m) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); };
+  S.setMuted = (m, suspend = false) => { muted = m; if (!ctx) return; if (m || suspend) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); };
   S.isMuted = () => muted;
   function startAmb() {
     if (!S.ready || amb) return;
@@ -1075,6 +1076,8 @@ const Org = {
     this.cash = 0; this.total = 0; this.stage = 0;
     this.fence = [[0, 0, 0], [0, 0, 0]]; this.elec = [[0, 0, 0], [0, 0, 0]]; this.wire = [[0, 0, 0], [0, 0, 0]];
     this.roadFence = [0, 0]; this.roof = [0, 0]; this.cctv = [0, 0]; this.auto = [0, 0];
+    this.cover = { ordered: false, panels: 0, safe: 0 };
+    this.endingRecord = null;
     this.staff = 0; this.eSign = 0; this.kick = 0;
     this.ord = { misu: 0, near: 0, gaze: 0, stop: 0, gear: 0 };
     this.law = { raise: 0, repeat: 0, family: 0, deposit: 0, levy: 0 };   // 법안은 이번 판에서 쓰지 않는다 (자리만 둔다)
@@ -1094,6 +1097,25 @@ const Org = {
 };
 Org.reset();
 
+const Cover = {
+  target: 3,
+  sealed(s, g) { return s * 3 + g < Org.cover.panels; },
+  status() { return `보강 ${Org.cover.panels}/6구간 · 공사 중 무사고 ${Org.cover.safe}/${this.target}일`; },
+  finishShift(st) {
+    const c = Org.cover;
+    if (!c.ordered || c.panels === 6) return;
+    c.safe = st.occur ? 0 : c.safe + 1;
+    // 기설치 구간은 보존하고 마지막 두 구간은 연속 무사고 검수 뒤에 인계한다.
+    const panels = Math.max(c.panels, Math.min(c.safe, this.target) * 2);
+    if (panels === c.panels) return;
+    c.panels = panels;
+    const replaced = Org.holes.filter(h => this.sealed(h.s, h.g));
+    Org.holes = Org.holes.filter(h => !this.sealed(h.s, h.g));
+    for (const h of replaced) Build.layCell(h.s, h.g);
+    Build.sync();
+  },
+};
+
 // ── 관할 구역 ──
 const Zone = {
   z0() { return Org.stage === 0 ? -30 : -BR.HALF; },
@@ -1103,13 +1125,13 @@ const Zone = {
   has(side, z) { return this.hasSide(sideIx(side)) && z >= this.z0() - 0.5 && z <= this.z1() + 0.5; },
   cells() { const c = []; for (let s = 0; s < 2; s++) for (let g = 0; g < 3; g++) if (this.hasCell(s, g)) c.push([s, g]); return c; },
   name() { return RANK_ZONE[Org.stage]; },
-  // 난간 단계: 0 없음 · 1 안전 난간 · 2 전기 · 3 철조망 · 4 덮개
-  tier(s, g) { return !Org.fence[s][g] ? 0 : (Org.roof[s] ? 4 : (Org.wire[s][g] ? 3 : (Org.elec[s][g] ? 2 : 1))); },
+  // 난간 단계: 0 없음 · 1 안전 난간 · 2 전기 · 3 철조망 · 4 덮개 · 5 내절단 덮개
+  tier(s, g) { if (Cover.sealed(s, g)) return 5; return !Org.fence[s][g] ? 0 : (Org.roof[s] ? 4 : (Org.wire[s][g] ? 3 : (Org.elec[s][g] ? 2 : 1))); },
   tierAt(side, z) { return this.tier(sideIx(side), segOf(z)); },
   maxTier() { let m = 0; for (const [s, g] of this.cells()) m = Math.max(m, this.tier(s, g)); return m; },
   fenced() { let n = 0; const c = this.cells(); for (const [s, g] of c) n += Org.fence[s][g] ? 1 : 0; return n / c.length; },
   // 커터로 잘린 자리 (난간 모듈 번호). 그날 근무가 끝날 때까지 남는다.
-  holeNear(side, z) { const s = sideIx(side); for (const h of Org.holes) if (h.s === s && Math.abs(h.z - z) < 1.05) return h; return null; },
+  holeNear(side, z) { const s = sideIx(side); if (Cover.sealed(s, segOf(z))) return null; for (const h of Org.holes) if (h.s === s && Math.abs(h.z - z) < 1.05) return h; return null; },
   holesIn(s, g) { return Org.holes.filter((h) => h.s === s && h.g === g); },
 };
 
@@ -1159,6 +1181,9 @@ const SHOP = [
   { tab: 'fac', id: 'auto', kind: 'side', name: '무인 단속기', spec: '우편 고지', price: 300000, note: '붙잡지 않고 우편으로 고지합니다. 결재하면 징수됩니다.', stage: 2, need: (s) => (!Org.cctv[s] ? '그쪽 CCTV 먼저' : (Org.ord.near ? null : '난간 접근 과태료 조례 먼저')) },
   { tab: 'fac', id: 'wire', kind: 'seg', name: '가시 철조망', spec: '상단 원형 철조망', price: 450000, note: '넘어가려 하면 옷이 걸립니다.', stage: 3, need: (s, g) => (Org.elec[s][g] ? null : '전기 난간 먼저') },
   { tab: 'fac', id: 'roof', kind: 'side', name: '보도 덮개', spec: '난간과 펜스 위를 덮는 지붕', price: 300000, note: '난간 위로는 넘을 수 없게 합니다.', stage: 3, need: (s) => (Org.roadFence[s] ? null : '그쪽 차도 측 펜스 먼저') },
+  { tab: 'fac', id: 'cover', kind: 'one', name: '내절단 덮개 보강 공사', spec: '양측 보도 · 6구간', price: 900000, stage: 3,
+    note: '강 쪽 벽과 천장을 함께 보강합니다. 완공 구간은 절단되지 않습니다. 착공 후 무사고 3일 연속이면 전 구간을 준공합니다.',
+    owned: () => Org.cover.ordered, need: () => !Org.roof.every(Boolean) ? '양측 보도 덮개 먼저' : G.phase !== 'manage' ? '퇴근 후 발주' : null },
   { tab: 'org', id: 'staff', kind: 'staff', name: '단속요원', spec: '채용 40,000원 · 일당 20,000원', price: 40000, note: '보도를 순찰하며 위반자를 붙잡아 고지서를 끊습니다. 끊은 고지서는 결재해야 징수됩니다.', stage: 1 },
   { tab: 'org', id: 'eSign', kind: 'one', name: '전자결재', spec: '결재 자동 처리', price: 200000, note: '쌓인 서류를 자동으로 결재합니다.', stage: 2, owned: () => !!Org.eSign },
   { tab: 'law', id: 'misu', kind: 'one', grp: 'ord', name: '미수 과태료 조례', spec: '20,000원', price: 100000, note: '난간에 손을 댔다가 돌아서는 사람에게도 부과합니다.', stage: 1, owned: () => !!Org.ord.misu, need: () => (Org.anyFence() ? null : '안전 난간 설치 뒤') },
@@ -1190,6 +1215,7 @@ const Shop = {
     if (it.kind === 'seg') Org[it.id][a][b] = 1;
     else if (it.kind === 'side') Org[it.id][a] = 1;
     else if (it.kind === 'staff') Org.staff++;
+    else if (it.id === 'cover') Org.cover.ordered = true;
     else if (it.id === 'eSign') Org.eSign = 1;
     else if (it.id === 'kick') Org.kick = 1;
     else if (it.grp === 'ord') Org.ord[it.id] = 1;
@@ -1203,7 +1229,7 @@ const Shop = {
 // ── 저장 ──
 const Save = {
   KEY: 'bangjisa.save.v2',
-  FIELDS: ['cash', 'total', 'stage', 'fence', 'elec', 'wire', 'roadFence', 'roof', 'cctv', 'auto', 'staff', 'eSign', 'kick', 'ord', 'pr', 'regular', 'reg', 'streak', 'rankDays', 'best', 'adapt', 'caught', 'life', 'elecAge', 'wireAge'],
+  FIELDS: ['cash', 'total', 'stage', 'fence', 'elec', 'wire', 'roadFence', 'roof', 'cctv', 'auto', 'staff', 'eSign', 'kick', 'ord', 'pr', 'regular', 'reg', 'streak', 'rankDays', 'best', 'adapt', 'caught', 'life', 'elecAge', 'wireAge', 'cover', 'endingRecord'],
   write() {
     try {
       const d = { v: 2, day: G.day, playT: G.playT, serial: G.serial, org: {} };
@@ -1216,7 +1242,7 @@ const Save = {
   apply(d) {
     Org.reset();
     for (const k of this.FIELDS) if (k in d.org && d.org[k] !== undefined) {
-      if (k === 'ord' || k === 'pr' || k === 'life') Object.assign(Org[k], d.org[k]); else Org[k] = d.org[k];
+      if (k === 'ord' || k === 'pr' || k === 'life' || k === 'cover') Object.assign(Org[k], d.org[k]); else Org[k] = d.org[k];
     }
     if (d.org.elecAge === undefined && Org.anyElec()) Org.elecAge = 3;      // 예전 기록: 이미 세워 둔 난간에는 사람들이 적응해 있다
     if (d.org.wireAge === undefined && Org.anyWire()) Org.wireAge = 3;
@@ -1700,6 +1726,7 @@ const FENCE_N = 30;                                        // 구간 하나에 �
 const fenceModZ = (g, i) => SEG[g][0] + 1 + i * 2;
 const Build = {
   scene: null, fence: [[null, null, null], [null, null, null]], elec: [[null, null, null], [null, null, null]], wire: [[null, null, null], [null, null, null]],
+  reinforcement: [[null, null, null], [null, null, null]],
   roadFence: [null, null], roof: [null, null], panels: [null, null], roofHoles: [],
   cctv: [null, null], slogan: null, statue: null, tv: null, tvMan: null, office: [null, null, null, null], deskView: false, doorOpen: false, signs: null, signStage: -1,
   init(scene) { this.scene = scene; this.fenceGeo = null; this.sync(); },
@@ -1781,6 +1808,22 @@ const Build = {
     const pm = new T.Mesh(merge(q), this.whiteMat); fixed(pm); this.scene.add(pm);
     this.panels[s] = pm;
     return grp;
+  },
+  makeReinforcement(s, g) {
+    const side = s === 0 ? 1 : -1, [lo, hi] = SEG[g], mid = (lo + hi) / 2;
+    const y = BR.CURB + 2.58, cx = side * 12.19, rx = side * (BR.RAILX - 0.16);
+    const parts = [xf(box(3.55, 0.09, hi - lo, 0xc8d5db), cx, y + 0.065, mid)];
+    // 바깥쪽 접힌 강판과 안쪽 천장 리브. 사무실 입구는 기존 문 폭 그대로 둔다.
+    for (let z = lo + 1; z < hi; z += 2) {
+      if (s === 0 && Math.abs(z - OFFICE_GATE.z) < 1) continue;
+      parts.push(xf(box(0.1, 2.38, 1.98, 0xd3dfe3), rx, BR.CURB + 1.4, z));
+      parts.push(xf(box(0.13, 0.08, 1.98, 0x7b999e), rx, BR.CURB + 1.08, z));
+    }
+    for (let z = lo + 2; z < hi; z += 4) {
+      parts.push(xf(box(3.5, 0.13, 0.12, 0x82979f), cx, y - 0.1, z));
+      parts.push(xf(box(3.55, 0.06, 0.08, 0x8da2aa), cx, y + 0.13, z));
+    }
+    return this.add(new T.Mesh(merge(parts), this.whiteMat), false);
   },
   makeCctv(s) {
     const side = s === 0 ? 1 : -1;
@@ -1970,6 +2013,7 @@ const Build = {
   // 커터로 잘린 자리를 만든다. 이미 잘린 자리면 그 자리를 돌려준다.
   cutAt(side, z) {
     const s = sideIx(side), g = segOf(z);
+    if (Cover.sealed(s, g)) return null;
     const i = clamp(Math.round((z - fenceModZ(g, 0)) / 2), 0, FENCE_N - 1);
     let h = Org.holes.find((x) => x.s === s && x.g === g && x.i === i);
     if (!h) { h = { s, g, i, z: fenceModZ(g, i) }; Org.holes.push(h); this.layCell(s, g); this.syncRoofHoles(); }
@@ -2041,6 +2085,9 @@ const Build = {
       // 덮개가 있으면 난간 윗부분이 흰 통로 안으로 삐져나오므로 감춘다 (책상에서 내려다볼 때는 다시 보인다)
       const under = !!(Org.roof[s] && !this.deskView);
       for (let g = 0; g < 3; g++) {
+        const sealed = Cover.sealed(s, g);
+        if (sealed && !this.reinforcement[s][g]) this.reinforcement[s][g] = this.makeReinforcement(s, g);
+        if (this.reinforcement[s][g]) this.reinforcement[s][g].visible = sealed && !this.deskView;
         if (this.fence[s][g]) this.fence[s][g].visible = !!Org.fence[s][g] && !under;
         if (this.elec[s][g]) { this.elec[s][g].visible = !!Org.elec[s][g] && !under; this.elec[s][g].signs.visible = !!Org.elec[s][g] && !under; }
         if (this.wire[s][g]) this.wire[s][g].visible = !!Org.wire[s][g] && !under;
@@ -2841,8 +2888,8 @@ class Actor {
 
 const RAIL_YAW = (side) => (side > 0 ? PI / 2 : -PI / 2);
 // 난간 단계별로 통하는 장비
-// 난간 단계 T 에서 이 준비가 통하는가: 절단기는 어느 난간이든 자른다 · 뛰어넘는 기구는 안전 난간까지, 전기 난간은 절연복을 같이 입어야 넘는다
-const gearWorks = (T, gear, suit) => (gear === 'cutter' ? T >= 1 : (T === 1 || (T === 2 && suit)));
+// 난간 단계 T 에서 이 준비가 통하는가: 절단기는 보강 전 난간까지 통한다 · 뛰어넘는 기구는 안전 난간까지, 전기 난간은 절연복을 같이 입어야 넘는다
+const gearWorks = (T, gear, suit) => (gear === 'cutter' ? T >= 1 && T < 5 : (T === 1 || (T === 2 && suit)));
 const BOUNCE_H = [0.35, 0.7, 1.1, 1.6, 2.35];            // 트램펄린: 뛸 때마다 높아진다
 const HOP_H = [0.2, 0.22, 0.25, 0.3, 0.36, 0.45, 0.6, 0.85, 1.15, 1.6, 2.2];    // 스카이콩콩
 const airT = (h) => 2 * Math.sqrt(2 * h / 9.8);
@@ -2869,6 +2916,7 @@ class Person extends Actor {
   begin(role, side, dir, z) {
     this.role = role; this.side = side; this.dir = dir; this.entryDir = dir; this.z = z; this.st = 'walk'; this.done = false; this.t = 0; this.c = 0;
     this.mode = null; this.fall = null; this.avoid = 0; this.lift = 0; this.ox = this.oz = 0; this.watch = null; this.watchT = 0;
+    this.supportCall = false; this.accompanied = false;
     this.path = null; this.giveT = 0; this.pauseZ = null; this.claimed = null; this.issuer = null; this.outside = false; this.wasRisk = false; this.mailed = false; this.mailT = 0; this.off = null;
     this.tg = false; this.setM = null; this.hx0 = null; this.suit = false; this.zg = false; this.det = null; this.unpin();
     this.tried = false; this.tier = 0; this.out = false; this.gear0 = null; this.rush = false; this.cutZ = null; this.senseMiss = false; this.kicked = false; this.bn = 0; this.bt = 0; this.hopT = rand(0, 1); this.sub = 0; this.fxT = 0;
@@ -3048,7 +3096,9 @@ class Person extends Actor {
   startAct(st) { this.st = st; this.t = 0; this.c = 0; this.sub = 0; this.bn = 0; this.bt = 0; this.hx0 = null; Alerts.raise(this); }
   // 높은 난간 앞에서: 장비에 따라 갈린다
   fenceStart() {
+    if (this.supportCall && !this.gear) this.setGear('cutter');
     const g = this.gear;
+    if (g === 'cutter' && this.tier === 5) { this.clearGear(); this.turnBack(); return; }
     if (g === 'tramp' && this.prop) this.startAct('gset');
     else if (g === 'pogo' && this.prop) this.startAct('gcharge');
     else if (g === 'carry' && this.helper) this.startAct('glift');
@@ -3071,7 +3121,7 @@ class Person extends Actor {
   // 발밑(가운데에서 r 안)에 놓인 트램펄린
   trampUnder(r) { for (const m of Props.ground) if (m.userData.type === 'tramp' && Math.hypot(m.position.x - this.x, m.position.z - this.z) < r) return m; return null; }
   update(dt, time) {
-    this.t += dt;
+    this.t += this.accompanied && this.urgent() ? dt * 0.4 : dt;
     const rig = this.rig, side = this.side;
     switch (this.st) {
       case 'walk': {
@@ -3240,7 +3290,7 @@ class Person extends Actor {
         if (pogo) this.pogoPose(a); else poseBounce(rig.t, a);
         rig.rate = 20;
         const last = this.bn === H.length - 1;
-        if (this.tier === 4 && this.lift > 0.62) { this.bonk(); break; }                     // 덮개 천장
+        if (this.tier >= 4 && this.lift > 0.62) { this.bonk(); break; }                     // 덮개 천장
         if (last && u >= 0.5) { this.topOut(); break; }                                        // 정점
         if (last) { if (this.hx0 === null) this.hx0 = this.x; this.x = lerp(this.hx0, side * BR.WALK, clamp(u / 0.5, 0, 1)); }   // 마지막 도약은 난간 앞까지 날아간다
         if (u >= 1) { this.bn++; this.bt = 0; const d = this.distP(); Sfx.boing(d, this.bn / H.length); if (d < 40 && !pogo) FX.dust(this.x, BR.CURB + 0.3, this.z, 2); }
@@ -3275,7 +3325,7 @@ class Person extends Actor {
           const v = _pv.set(sd * 0.2 * hw, 0.5, -0.02); hp.rig.spine.localToWorld(v);
           this.pin(2 + i, null, v.x, v.y + 0.06 * h + 0.18 * a4, v.z, w);
         }
-        if (this.tier === 4 && c > 0.42) { this.x += this.ox; this.ox = 0; this.bonk(); break; }                 // 덮개 천장에 머리가 닿는다
+        if (this.tier >= 4 && c > 0.42) { this.x += this.ox; this.ox = 0; this.bonk(); break; }                 // 덮개 천장에 머리가 닿는다
         if ((this.tier === 2 || this.tier === 3) && !this.suit && c > 0.49) { this.x += this.ox; this.ox = 0; this.zap(true); break; }   // 전기가 흐르는 철선을 맨손으로 잡았다
         if (this.tier === 3 && this.suit && c > 0.8) { this.x += this.ox; this.ox = 0; this.snagTop(); break; }                          // 꼭대기 철조망에 옷이 걸린다
         if (c >= 1) { this.x += this.ox; this.ox = 0; this.topOut(true); }
@@ -3309,7 +3359,9 @@ class Person extends Actor {
         this.fxT -= dt;
         if (this.fxT <= 0) { this.fxT = rand(0.35, 0.6); const d = this.distP(); if (d < 60) { FX.spark(side * (BR.RAILX - 0.06), BR.CURB + 1.55 + rand(-0.15, 0.25), this.z + rand(-0.4, 0.4), 4, this.tier === 2 || this.tier === 3); Sfx.snip(d); } }
         if (this.c >= 1) {
-          const hole = Build.cutAt(side, this.cutZ); Props.placeFlap(side, hole.z); this.z = hole.z;
+          const hole = Build.cutAt(side, this.cutZ);
+          if (!hole) { this.clearGear(); this.turnBack(); break; }
+          Props.placeFlap(side, hole.z); this.z = hole.z;
           const d = this.distP(); if (d < 50) Sfx.flop();
           if (this.prop) { Props.drop(this.prop, this.x - side * 0.6, this.z + 0.7, rand(0, TAU)); this.prop = null; }
           this.st = 'climb'; this.t = 0; this.c = 0; this.tried = true;
@@ -3727,6 +3779,9 @@ const Director = {
       first = false;
       t += Math.max(2.5, lerp(g0, g0 * 0.7, t / S) + rand(-3, 3));
     }
+    if (Org.roof.every(Boolean) && Org.cover.panels < 6) {
+      out.push(this.makeEntry(rand(34, 50), 'support', used));
+    }
     for (const r of this.returns) { const e = this.returnEntry(r, 0, used); if (e) out.push(e); }
     return out;
   },
@@ -3744,6 +3799,10 @@ const Director = {
     const e = { at, kind, side: 1, dir: 1, stop: 0, gear: null, suit: false, outside: kind === 'outside', person: person || null, p: null };
     if (kind === 'first') { // 첫날 첫 사람은 눈앞에서: 주인공이 선 자리 앞쪽으로 마주 걸어온다
       e.dir = -1; e.stop = clamp(START_Z + 16, z0 + 3, z1 - 3);
+    } else if (kind === 'support') {
+      const [s, g] = pick(Zone.cells().filter(([s, g]) => !Cover.sealed(s, g)));
+      e.side = s === 0 ? 1 : -1; e.stop = rand(SEG[g][0] + 12, SEG[g][1] - 12);
+      e.dir = e.stop < 0 ? 1 : -1;
     } else if (e.outside) { // 관할 표지판 너머 6~24m (승강기 문 앞은 피한다)
       const end = chance(0.5) ? 1 : -1;
       e.side = pick(sides); e.dir = chance(0.7) ? -end : end;
@@ -3916,12 +3975,16 @@ const Director = {
       p.plan = null;
       if (e.outside && People.list.some((q) => q.outside && q.role === 'risk')) { p.pickExit(); continue; }   // 관할 밖은 한 번에 한 명
       let stop = e.stop;
-      if (!e.outside && !p.gear) { // 잘린 난간이 있으면 그리로 간다
+      if (!e.outside && !p.gear && e.kind !== 'support') { // 잘린 난간이 있으면 그리로 간다
         const hs = Zone.holesIn(sideIx(p.side), segOf(stop));
         if (hs.length && chance(0.75)) { const h = pick(hs), ahead = p.dir * (h.z - p.z); if (ahead > 4 && ahead < 60) stop = h.z; }
       }
       if (stop === e.stop) stop = Props.clearZ(p.side, stop);                          // 이미 놓인 트램펄린 자리는 비켜 선다
       this.convert(p, stop);
+      if (e.kind === 'support') {
+        p.supportCall = true; p.rush = true; p.senseMiss = false;
+        UI.toast('현장 지원 요청', SIDE_NAME[sideIx(p.side)] + ' ' + SEG_NAME[segOf(stop)] + ' 구간 · 2인 대응', 'warn');
+      }
       if (e.outside) p.outside = true;
       if (e.kind === 'wave') { p.rush = true; p.Tg *= 0.5; }
       if (e.kind === 'first') { p.Tg += 1.5; p.Th += 1; p.Tc += 1.5; p.senseMiss = false; }
@@ -3994,7 +4057,7 @@ const Alerts = {
   raise(p) {
     if (Org.stage < 1 || p.outside || G.phase !== 'play' || this.list.some((a) => a.p === p)) return;
     const s = sideIx(p.side);
-    const src = p.path === 'fence' ? '와이어 센서 감지' : (Org.cctv[s] ? 'CCTV 감지' : '행인 신고');
+    const src = p.supportCall ? '현장 지원 요청' : p.path === 'fence' ? '와이어 센서 감지' : (Org.cctv[s] ? 'CCTV 감지' : '행인 신고');
     const a = { p, src, t: 0, total: Math.max(1, p.remain()), side: p.side, z: p.z };
     this.list.push(a);
     UI.alert(a); Sfx.alarm();
@@ -4776,7 +4839,7 @@ const Staff = {
     People.list.push(p);
     this.scene.remove(o.rig.root); o.rig.dispose();
   },
-  drop(o) { if (o.target && o.target.claimed === o) o.target.claimed = null; o.target = null; o.st = 'patrol'; o.t = 0; if (o.rig.terminal) o.rig.terminal.visible = false; },
+  drop(o) { if (o.target && o.target.claimed === o) { o.target.claimed = null; o.target.accompanied = false; } o.target = null; o.st = 'patrol'; o.t = 0; if (o.rig.terminal) o.rig.terminal.visible = false; },
   distToPlayer(o) { return Player.mode === 'field' ? Math.hypot(o.x - Player.actor.x, o.z - Player.actor.z) : 999; },
   scan(o) {
     if (G.phase !== 'play') return;
@@ -4895,7 +4958,16 @@ const Staff = {
         const p = o.target;
         if (!p || !p.active || p.mode || !p.canTackle() || (Player.enc && Player.enc.p === p) || (!o.wrong && !offenseOf(p)) || o.t > (p.urgent() ? 45 : 14)) { this.drop(o); break; }
         const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz) || 1;
-        if (d < 1.25) { this.tackle(o, p); break; }
+        if (d < 1.25) {
+          if (p.supportCall && p.role === 'risk' && !this.list.some(other => other !== o && other.side === p.side &&
+              other.st === 'patrol' && Math.hypot(other.x - p.x, other.z - p.z) < 4)) {
+            p.accompanied = true; o.speed = 0; o.yaw = yawOf(dx, dz);
+            poseIdle(rig.t, time, o.seed); rig.t.aLf = 0.3; rig.rate = 8;
+            break;
+          }
+          p.accompanied = false; this.tackle(o, p); break;
+        }
+        if (p.supportCall) p.accompanied = false;
         // 요원은 보도 밖으로 나가지 않는다: 차로에 내려선 사람은 연석 끝까지만 따라가서 선다
         const lo = o.side * (BR.ROAD + 0.6), hi = o.side * BR.WALK;
         const tx = clamp(p.x, Math.min(lo, hi), Math.max(lo, hi)), ex = tx - o.x, e = Math.hypot(ex, dz);
@@ -5782,7 +5854,7 @@ const UI = {
   setupIntro(saved) {
     const s = $('btnStart'), r = $('btnResume');
     if (saved) {
-      r.hidden = false; r.innerHTML = `이어서 근무<small>${saved.day}일차 마침 · ${RANK[saved.org.stage] || RANK[0]}</small>`;
+      r.hidden = false; r.innerHTML = `${saved.org.endingRecord ? '엔딩 다시 보기' : '이어서 근무'}<small>${saved.day}일차 마침 · ${RANK[saved.org.stage] || RANK[0]}</small>`;
       s.textContent = '처음부터 다시'; s.classList.add('ghost'); $('intro').classList.add('has-save');
       this.primaryAction = () => Game.resumeSaved();
     } else {
@@ -5845,7 +5917,7 @@ const UI = {
       }
       const more = Alerts.list.length - 1;
       const sent = p.claimed && p.claimed.st === 'chase' && !p.claimed.wrong;           // 단속요원이 달려가는 중이면 그렇게 알린다
-      this.set('alWhere', where + ' · ' + (sent ? '요원 출동' : al.src) + (more > 0 ? ` · 외 ${more}건` : ''));
+      this.set('alWhere', where + ' · ' + (p.supportCall ? (p.accompanied ? '요원 대기 · 현장 합류' : '현장 지원 요청') : sent ? '요원 출동' : al.src) + (more > 0 ? ` · 외 ${more}건` : ''));
       const bw = Math.round(clamp(p.remain() / al.total, 0, 1) * 100);
       if (this.last.alBar !== bw) { this.last.alBar = bw; $('alBar').style.width = bw + '%'; }
       this.flag('goOn', Player.mode === 'desk', (on) => { $('btnGo').hidden = !on; });
@@ -6044,6 +6116,7 @@ const UI = {
     rows.push(`<tr class="total2"><th>예산 잔액</th><td class="${Org.cash < 0 ? 'neg' : ''}">${Org.cash < 0 ? neg(-Org.cash) : won(Org.cash)}</td></tr>`);
     rows.push(`<tr class="total"><th>관할 내 발생</th><td class="${st.occur ? 'neg' : ''}">${st.occur}건</td></tr>`);
     rows.push(`<tr class="total2"><th>무사고</th><td class="${Org.streak ? '' : 'neg'}">${Org.streak}일${Org.streak > 1 ? ' 연속' : ''}</td></tr>`);
+    if (Org.cover.ordered) add(Org.cover.panels === 6 ? '보강 공사 준공' : '보강 공사', `${Org.cover.panels}/6구간`, `무사고 ${Org.cover.safe}/${Cover.target}일`);
     $('mRows').innerHTML = rows.join('');
     $('mDay').textContent = `제 ${G.day} 일 · ${st.rank0 || Org.name()} · ${st.zone0 || Zone.name()}`;
     $('btnNext').textContent = '확인';
@@ -6181,6 +6254,8 @@ const Desk = {
       } else if (it.kind === 'staff') {
         const max = STAFF_MAX[Org.stage], arm = this.armed === 'fire';
         out.push(this.item(it, `<div class="staffrow"><span class="count">현재 <b>${Org.staff}</b>명 <small>정원 ${max}명 · 일당 합계 ${won(Org.staff * MONEY.wage)}</small></span>${this.btn(it, undefined, undefined, '채용')}<button type="button" class="buy ghost${arm ? ' armed' : ''}" data-act="fire"${Org.staff > 0 ? '' : ' disabled'}><b>${arm ? '한 번 더' : '감원'}</b></button></div>`));
+      } else if (it.id === 'cover' && Org.cover.ordered) {
+        out.push(this.item(it, `<div class="onerow"><span class="done">${Cover.status()}</span></div>`));
       } else {
         out.push(this.item(it, `<div class="onerow">${this.btn(it)}</div>`));
       }
@@ -6372,7 +6447,7 @@ const Game = {
       setTimeout(() => { if (gl.isContextLost()) { try { this.renderer.forceContextRestore(); } catch (e) { /* 무시 */ } } }, 900);
       setTimeout(() => { if (gl.isContextLost()) UI.lostScreen(true); }, 2600);
     }
-    if (this.hiddenIdle) { this.hiddenIdle = false; Sfx.resume(); }
+    if (this.hiddenIdle) { this.hiddenIdle = false; if (G.phase !== 'ending') Sfx.resume(); }
   },
   pause() {
     if (G.paused || G.phase !== 'play') return;
@@ -6400,6 +6475,7 @@ const Game = {
     if (G.phase !== 'intro' || !this.saved) return;
     Sfx.unlock(); Sfx.stamp();
     Save.apply(this.saved);
+    if (Org.endingRecord) { UI.hideIntro(); this.openEnding(); return; }
     Build.sync(); Staff.sync(); Player.place(); Cam.snap(); Director.restoreRegular();
     G.stat = newDayStat(); UI.lastCash = Org.cash;
     UI.hideIntro();
@@ -6425,6 +6501,7 @@ const Game = {
     Input.enabled = true; Input.clearGrab(); Input.clearKick();
     try { $('stage').focus(); } catch (e) { /* 무시 */ }
     UI.toast('예산 교부', st.bonus ? `기본 ${won(st.budget)} · 무사고 증액 ${won(st.bonus)}` : won(st.budget));
+    if (Org.cover.ordered) UI.toast('내절단 덮개 공사', Cover.status());
     if (holes) UI.toast('난간 보수', `${holes}곳 · ${won(st.repair)}`, 'warn');
   },
   endShift() {
@@ -6453,14 +6530,64 @@ const Game = {
     // 난간을 세우면 사람들이 넘는 방법을 찾아 온다
     if (Org.anyFence()) Org.adapt = Math.min(ADAPT_CAP[Org.stage], Org.adapt + (Org.stage >= 3 ? 0.15 : 0.1));
     if (Org.anyElec()) Org.elecAge++; if (Org.anyWire()) Org.wireAge++;       // 전기 난간·철조망을 겪은 날수: 다음 날부터 절연복·절단기를 준비해 온다
+    Cover.finishShift(st);
     UI.showHud(false); UI.showSummary(); Sfx.chime();
+    if (Org.cover.panels === 6 && !Org.endingRecord) {
+      const rows = Array.from($('mRows').rows, row => {
+        const [th, td] = row.cells;
+        return [th.firstChild.textContent.trim(), th.querySelector('small')?.textContent || '', td.textContent,
+          row.className, td.classList.contains('neg') || row.classList.contains('neg')];
+      });
+      Org.endingRecord = { rows, heading: $('mDay').textContent, issued: Date.now(), seen: false };
+      Save.write();
+      this.openEnding();
+      return;
+    }
     // 승격: 무사고 연속 일수를 채우면 통보된다 (결산을 확인한 뒤 임명장)
     if (Org.stage < 3 && Org.rankDays >= RANK_NEED[Org.stage]) { this.promo = RANK_NEED[Org.stage]; Org.stage++; Org.rankDays = 0; st.promoted = 1; }
     Save.write();
   },
+  openEnding() {
+    G.phase = 'ending'; Input.enabled = false; Input.releaseAll(); Sfx.suspend();
+    UI.primaryAction = null; UI.showHud(false);
+    const frame = document.createElement('iframe');
+    frame.id = 'endingScreen'; frame.title = '생명의 다리 · 근무 기록'; frame.allow = 'autoplay';
+    frame.style.visibility = 'hidden';
+    const retry = () => {
+      clearTimeout(timer);
+      if (!frame.isConnected) return;
+      frame.remove(); $('app').inert = false; G.phase = 'summary';
+      $('mDay').textContent = Org.endingRecord.heading;
+      const body = $('mRows'); body.replaceChildren();
+      for (const [name, note, value] of Org.endingRecord.rows) {
+        const row = body.insertRow(); const th = document.createElement('th');
+        th.textContent = note ? name + ' · ' + note : name; row.append(th); row.insertCell().textContent = value;
+      }
+      UI.paper('summary', true); $('btnNext').textContent = '엔딩 다시 열기';
+      UI.primaryAction = () => this.afterSummary(); $('btnNext').focus();
+    };
+    const timer = setTimeout(retry, 15000);
+    frame.addEventListener('error', retry, {once: true});
+    frame.addEventListener('load', () => {
+      if (!frame.isConnected) return;
+      let open;
+      try { open = frame.contentWindow.openEnding; } catch { /* 오프라인 오류 페이지 */ }
+      if (typeof open !== 'function') { retry(); return; }
+      clearTimeout(timer); frame.style.visibility = 'visible';
+      $('summary').hidden = true;
+      open(Org.endingRecord, Sfx.isMuted(), {
+        confirm() { Org.endingRecord.seen = true; Save.write(); },
+        sound(muted) { Sfx.setMuted(muted, true); },
+        leave() { window.location.reload(); }
+      });
+    }, {once: true});
+    frame.src = 'ending/index.html';
+    document.body.append(frame); $('app').inert = true;
+  },
   afterSummary() {
     if (G.phase !== 'summary') return;
     Sfx.click(); UI.hideSummary();
+    if (Org.endingRecord) { this.openEnding(); return; }
     if (this.promo) { // 임명장
       G.phase = 'promo';
       Build.sync(); Staff.sync();
@@ -6492,6 +6619,7 @@ const Game = {
   onBought(it, a, b) {
     Build.sync(); Staff.sync(true); Player.syncBoard(); Sfx.buy();
     if (it.grp === 'ord') UI.notice('조례 공포', `${it.name} · ${it.spec}`, '공포');
+    else if (it.id === 'cover') UI.toast('내절단 덮개 공사 발주', '다음 근무부터 착공');
     else if (it.kind === 'seg') UI.toast(`${it.name} 설치`, `${SIDE_NAME[a]} ${SEG_NAME[b]} 구간`);
     else if (it.kind === 'side') UI.toast(`${it.name} 설치`, `${SIDE_NAME[a]} 보도`);
     else if (it.kind === 'staff') UI.toast('단속요원 채용', `현재 ${Org.staff}명`);
@@ -6529,7 +6657,7 @@ const Game = {
   frame(now) {
     requestAnimationFrame((t) => this.frame(t));
     const raw = now - this.last; this.last = now;
-    if (this.ctxLost || document.hidden) return;
+    if (G.phase === 'ending' || this.ctxLost || document.hidden) return;
     const dt = clamp(raw / 1000, 0, 0.05);
     if (!G.paused) this.step(dt);
     this.renderer.render(this.scene, Cam.cam);
