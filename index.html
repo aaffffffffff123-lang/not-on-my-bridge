@@ -987,8 +987,22 @@ function limb(r, len, color, rs = 8) {
 function capsule(r, len, color, rs = 8) { return paint(new T.CapsuleGeometry(r, len, 3, rs), color); }
 
 // ── 캔버스 텍스처 ──
-function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+// 앱을 내렸다 돌아오면 휴대폰 브라우저가 GPU 를 통째로 다시 띄우는 일이 있다. 이때 3D 화면만 끊기는 게 아니라
+// GPU 에 있던 2D 캔버스의 그림까지 지워진다. 지워진 캔버스를 텍스처로 다시 올리면 바닥·건물·강이 까맣게 나온다
+// (텍스처를 다시 올리라고 needsUpdate 만 해서는 못 막는다. 올릴 그림 자체가 없어졌기 때문).
+// 그래서 텍스처용 캔버스는 처음부터 CPU 메모리에 그리고(willReadFrequently), 처음 GPU 에 올린 직후 픽셀을
+// JS 메모리(ImageData)로 옮겨 둔다. 그 뒤로는 GPU 가 몇 번 다시 떠도 이 복사본에서 다시 올린다.
+function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }
 const ALL_TEX = [];
+function keepPixels(t) {
+  t.onUpdate = () => {
+    t.onUpdate = null;
+    const c = t.image;
+    if (!c || !c.getContext) return;
+    try { t.image = c.getContext('2d').getImageData(0, 0, c.width, c.height); } catch (e) { /* 못 옮기면 캔버스를 그대로 쓴다 */ }
+  };
+  return t;
+}
 function canvasTex(c, opts = {}) {
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
@@ -997,6 +1011,7 @@ function canvasTex(c, opts = {}) {
   t.anisotropy = opts.aniso || 4;
   if (opts.repeat) t.repeat.set(opts.repeat[0], opts.repeat[1]);
   t.needsUpdate = true;
+  keepPixels(t);
   ALL_TEX.push(t);
   return t;
 }
@@ -1045,6 +1060,7 @@ function waterNormalTex() {
   const t = new T.CanvasTexture(c);
   t.wrapS = t.wrapT = T.RepeatWrapping;
   t.needsUpdate = true;
+  keepPixels(t);
   ALL_TEX.push(t);
   return t;
 }
@@ -6410,7 +6426,11 @@ const Game = {
     UI.setupIntro(this.saved);
     Director.populate();
     G.phase = 'intro';
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ctxLost = true; });
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault(); this.ctxLost = true;
+      // 화면을 보고 있는 중에 끊겼는데 브라우저가 3초 안에 되살려 주지 않으면 (짧은 사이에 GPU 가 여러 번 죽으면 막힌다) 다시 열기 단추를 띄운다
+      setTimeout(() => { if (this.ctxLost && !document.hidden) UI.lostScreen(true); }, 3000);
+    });
     canvas.addEventListener('webglcontextrestored', () => { this.ctxLost = false; UI.lostScreen(false); this.refreshGpu(); });
     window.addEventListener('resize', () => this.resize());
     if (window.visualViewport) window.visualViewport.addEventListener('resize', () => this.resize());
