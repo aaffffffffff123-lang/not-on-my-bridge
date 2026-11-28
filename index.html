@@ -1191,7 +1191,7 @@ const DOC_NAME = { staff: '과태료 부과 (단속요원)', mail: '과태료 �
 const SHOP = [
   { tab: 'fac', id: 'fence', kind: 'seg', name: '안전 난간', spec: '높이 2.5m · 상단 와이어 감지', price: 120000, note: '맨몸으로는 넘기 어렵습니다.' },
   { tab: 'fac', id: 'kick', kind: 'one', name: '전동 킥보드', spec: '업무용 1대', price: 150000, note: '빨리 갑니다. 바로 서지 못합니다. 붙잡으려면 뛰어내려야 합니다. 행인과 부딪히면 민원이 접수됩니다.', owned: () => !!Org.kick },
-  { tab: 'fac', id: 'roadFence', kind: 'side', name: '차도 측 펜스', spec: '보도와 차도 사이 · 직원 통로 3곳', price: 200000, note: '보도에서 차도로 내려설 수 없게 합니다.', stage: 1, need: (s) => (Org.fence[s].every(Boolean) ? null : '그쪽 난간 3구간 먼저') },
+  { tab: 'fac', id: 'roadFence', kind: 'side', name: '차도 측 펜스', spec: '보도와 차도 사이 · 직원 통로 3곳', price: 200000, note: '보도에서 차도로 내려설 수 없게 합니다. 건너편에 갈 때도 직원 통로로만 드나듭니다.', stage: 1, need: (s) => (Org.fence[s].every(Boolean) ? null : '그쪽 난간 3구간 먼저') },
   { tab: 'fac', id: 'cctv', kind: 'side', name: 'CCTV', spec: '감지 범위 확대 · 위반 행동 표시', price: 120000, note: '설치한 쪽에서는 감지가 넓고 정확해집니다. 위반자를 화면에 표시하고, 단속요원이 멀리서도 알아챕니다.', stage: 1 },
   { tab: 'fac', id: 'elec', kind: 'seg', name: '전기 난간', spec: '상단 고압선', price: 300000, note: '윗부분에 닿으면 감전되어 떨어집니다.', stage: 2, need: (s, g) => (Org.fence[s][g] ? null : '안전 난간 먼저') },
   { tab: 'fac', id: 'auto', kind: 'side', name: '무인 단속기', spec: '우편 고지', price: 300000, note: '붙잡지 않고 우편으로 고지합니다. 결재하면 징수됩니다.', stage: 2, need: (s) => (!Org.cctv[s] ? '그쪽 CCTV 먼저' : (Org.ord.near ? null : '난간 접근 과태료 조례 먼저')) },
@@ -4805,6 +4805,7 @@ const Staff = {
   list: [], scene: null,
   init(scene) { this.scene = scene; },
   // Org.staff 수에 맞춰 늘리고 줄인다. 관할이 한쪽이면 그쪽에만, 양쪽이면 번갈아 두고, 같은 쪽에서는 구간을 나눠 맡는다.
+  // 양쪽일 때는 서측부터 세운다: 주인공은 동측(사무실 문 쪽)에서 움직이므로, 요원 수가 홀수면 건너편에 한 명 더 간다.
   // live: 근무 중·운영 화면에서 바로 채용·감원한 경우. 새 요원은 승강기로 올라와 걸어 들어오고, 감원된 요원은 걸어서 나간다.
   sync(live) {
     while (this.list.length < Org.staff) { const o = new Officer(this.list.length); this.scene.add(o.rig.root); this.list.push(o); }
@@ -4816,7 +4817,7 @@ const Staff = {
     }
     const both = Zone.hasSide(1), za = Zone.z0() + 5, zb = Zone.z1() - 5;
     for (const side of [1, -1]) {
-      const mine = this.list.filter((o) => (both ? (o.ix % 2 === 0 ? 1 : -1) : 1) === side);
+      const mine = this.list.filter((o) => (both ? (o.ix % 2 === 0 ? -1 : 1) : 1) === side);
       mine.forEach((o, k) => {
         const span = (zb - za) / mine.length;
         const moved = o.side !== side;
@@ -5602,7 +5603,7 @@ const DESK_VIEW = [
 ];
 
 const Cam = {
-  cam: null, yaw: 0, pitch: 0.27, dist: 6.4, zoom: 1, back: false, trauma: 0,
+  cam: null, yaw: 0, pitch: 0.27, dist: 6.4, zoom: 1, back: false, trauma: 0, lookIdle: 9,
   tgt: new T.Vector3(), mix: 0, portrait: false, introT: 0, W: 1, H: 1, layout: 'wide', baseFov: 58, rideK: 0,
   init() {
     this.cam = new T.PerspectiveCamera(58, 1, 0.35, 4200);
@@ -5619,7 +5620,15 @@ const Cam = {
   setFov(f) { if (Math.abs(this.cam.fov - f) > 0.01) { this.cam.fov = f; this.cam.updateProjectionMatrix(); } },
   shake(v) { this.trauma = Math.min(1, this.trauma + v); },
   look(dx, dy) { // 라디안 단위 입력
-    this.yaw -= dx; this.pitch = clamp(this.pitch + dy, -0.12, 1.05);
+    this.yaw -= dx; this.pitch = clamp(this.pitch + dy, -0.12, 1.05); this.lookIdle = 0;
+  },
+  // 덮개가 있는 보도(흰 통로) 안에 서 있는지
+  inTube(a) {
+    for (let s = 0; s < 2; s++) {
+      const sg = s === 0 ? 1 : -1;
+      if (Org.roof[s] && a.x * sg > ROADFENCE_X && Math.abs(a.z) < BR.HALF + 0.5) return true;
+    }
+    return false;
   },
   // 지금 어떤 시점인지
   viewMode() { return (Player.mode !== 'field' || G.phase === 'manage' || G.phase === 'promo') ? 'desk' : 'follow'; },
@@ -5647,6 +5656,14 @@ const Cam = {
     this.rideK = damp(this.rideK, Player.st === 'ride' ? clamp(Player.kv / KICK.VMAX, 0, 1) : 0, 3, dt);
     this.setFov(this.baseFov + 7 * this.rideK);
     const a = Player.actor;
+    // 덮개 통로 안: 옆으로 돌리면 흰 벽뿐이므로, 시점을 돌리다 손을 떼면 앞·뒤 중 가까운 복도 방향으로 천천히 돌아온다
+    this.lookIdle += dt;
+    if (G.phase === 'play' && this.lookIdle > 0.6 && !Input.lookT.on && !Input.mouse.down && this.inTube(a)) {
+      const lo = Math.floor(this.yaw / PI) * PI, f = (this.yaw - lo) / PI;   // f: 0 이면 lo 방향, 1 이면 반대 방향
+      let to = f < 0.5 ? lo : lo + PI;
+      if (Math.abs(f - 0.5) < 0.07) to = Math.cos(a.yaw - lo) >= 0 ? lo : lo + PI;   // 딱 옆을 보고 있으면 몸이 향한 쪽으로
+      this.yaw = damp(this.yaw, to, 1.6, dt);
+    }
     let fx = a.x, fy = a.y + 1.5, fz = a.z, distMul = 1;
     const e = Player.enc;
     const want = (e && (Player.st === 'kneel' || Player.st === 'pay')) ? 1 : 0;
@@ -5925,15 +5942,17 @@ const UI = {
     const al = Alerts.current();
     this.flag('alOn', !!al, (on) => { $('alert').hidden = !on; });
     if (al) {
-      const p = al.p, P = Player.actor;
+      const p = al.p, P = Player.actor, far = field && p.side * P.x < 0;
       let where = `${SIDE_NAME[sideIx(p.side)]} ${SEG_NAME[segOf(p.z)]} 구간`;
       if (field) { // 현장에서는 내가 보는 쪽을 기준으로: 앞·뒤, 몇 m, 건너편인지
-        const dz = (p.z - P.z) * this.rUp, far = p.side * P.x < 0;
+        const dz = (p.z - P.z) * this.rUp;
         where = Math.abs(dz) < 2.5 ? (far ? '바로 맞은편' : '바로 옆') : (dz > 0 ? '앞' : '뒤') + ` ${Math.round(Math.abs(dz))}m` + (far ? ' · 건너편' : '');
       }
       const more = Alerts.list.length - 1;
       const sent = p.claimed && p.claimed.st === 'chase' && !p.claimed.wrong;           // 단속요원이 달려가는 중이면 그렇게 알린다
-      this.set('alWhere', where + ' · ' + (p.supportCall ? (p.accompanied ? '요원 대기 · 현장 합류' : '현장 지원 요청') : sent ? '요원 출동' : al.src) + (more > 0 ? ` · 외 ${more}건` : ''));
+      // 건너편 건인데 달려가는 요원이 없으면 출처 대신 그걸 알린다
+      const nobody = !sent && far;
+      this.set('alWhere', where + ' · ' + (p.supportCall ? (p.accompanied ? '요원 대기 · 현장 합류' : '현장 지원 요청') : sent ? '요원 출동' : nobody ? '갈 요원 없음' : al.src) + (more > 0 ? ` · 외 ${more}건` : ''));
       const bw = Math.round(clamp(p.remain() / al.total, 0, 1) * 100);
       if (this.last.alBar !== bw) { this.last.alBar = bw; $('alBar').style.width = bw + '%'; }
       this.flag('goOn', Player.mode === 'desk', (on) => { $('btnGo').hidden = !on; });
