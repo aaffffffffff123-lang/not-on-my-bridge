@@ -147,6 +147,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 #radar .dot::before{content:"";position:absolute;border-radius:50%}
 #radar .dot.cc::before{left:-3px;top:-3px;width:6px;height:6px;background:#fff;border:1.5px solid var(--amber);box-sizing:border-box}
 #radar .dot.st::before{left:-4px;top:-4px;width:8px;height:8px;background:#ff8a2a;border:1.5px solid var(--ink);box-sizing:border-box}
+#radar .dot.wk::before{left:-4px;top:-2px;width:8px;height:4px;border-radius:1px;background:#c0552d;border:1px solid #7d3a22;box-sizing:border-box}
 #radar .dot.kb::before{left:-5px;top:-2.5px;width:10px;height:5px;border-radius:2px;background:var(--vest);border:1.5px solid var(--ink);box-sizing:border-box}
 #radar .dot.al::before{left:-5px;top:-5px;width:10px;height:10px;background:var(--warn);border:1.5px solid #fff;box-sizing:border-box}
 #radar .dot.al.hot::before{left:-7px;top:-7px;width:14px;height:14px;border-width:2px;box-shadow:0 0 0 3px rgba(226,74,54,.28);animation:blip .55s ease-in-out infinite alternate}
@@ -286,7 +287,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .desk.out{transform:translateX(-108%)}
 .dhead{display:flex;justify-content:space-between;align-items:flex-end;padding:12px 16px 10px;border-bottom:2px solid var(--ink)}
 .dhead h3{margin:0;font-family:var(--font-doc);font-weight:800;font-size:21px;letter-spacing:.08em}
-.dhead .sub{display:block;font-size:12px;color:var(--ink2);margin-top:3px}
+.dhead .sub{display:block;font-size:12px;color:var(--ink2);margin-top:3px}.dhead .sub span{white-space:nowrap}
 .dcash{text-align:right}
 .dcash span{display:block;font-size:11px;font-weight:600;color:var(--ink2);letter-spacing:.06em}
 .dcash b{font-size:21px;font-variant-numeric:tabular-nums;line-height:1.15}
@@ -316,8 +317,17 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .buy.armed b{font-size:13px}
 .done{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;background:#e6efd9;color:#3a6626;font-size:13px;font-weight:700;text-align:center;line-height:1.25}
 .seggrid{display:grid;grid-template-columns:36px 1fr 1fr 1fr;gap:7px;align-items:center}
+.seggrid.six{grid-template-columns:30px repeat(6,minmax(0,1fr));gap:5px}
 .seggrid .gh{font-size:11px;font-weight:600;color:var(--ink2);text-align:center}
+.seggrid.six .gh{font-size:10.5px;letter-spacing:-.02em;white-space:nowrap}
 .seggrid .gs{font-size:12px;font-weight:700}
+.seggrid .cell{min-height:40px;padding:2px 0;border-radius:7px;font-size:12px;white-space:nowrap;letter-spacing:-.02em}
+.seggrid .buy.cell{box-shadow:0 2px 0 var(--ink);border-width:1.5px}
+.seggrid .buy.cell b{font-size:12px}
+.seggrid .buy.cell:disabled b{font-size:11px}
+.seggrid .cell.off{display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--rule);color:#b3bac6;font-size:11px}
+.done.weak{background:#fbe0d6;color:#b33a22}
+.weakwhere{margin:-4px 0 9px;font-size:12.5px;font-weight:600;color:#b33a22}
 .sidegrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .onerow{display:grid}
 .staffrow{display:grid;grid-template-columns:1fr 88px 64px;gap:8px;align-items:center}
@@ -642,6 +652,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
         <dl class="terms">
           <div><dt>사유</dt><dd id="prWhy"></dd></div>
           <div><dt>관할</dt><dd id="prZone"></dd></div>
+          <div><dt>근무지</dt><dd id="prPlace"></dd></div>
           <div><dt>예산</dt><dd id="prBudget"></dd></div>
           <div><dt>권한</dt><dd id="prPerm"></dd></div>
           <div id="prNextRow"><dt>다음</dt><dd id="prNext"></dd></div>
@@ -874,6 +885,35 @@ const Sfx = (() => {
   S.snip = (dist = 0) => { const v = near(dist, 45); if (!ok() || v < 0.05) return; const t = now(); noise(t, 0.02, { f: 5200, q: 3, peak: 0.5 * v, a: 0.001 }); tone(t, 0.05, { type: 'square', f: 2100, f2: 900, peak: 0.16 * v, a: 0.001 }); tone(t + 0.03, 0.12, { type: 'triangle', f: 1480, peak: 0.1 * v }); };
   // 철조망에 걸리는 소리
   S.snag = (dist = 0) => { const v = near(dist, 45); if (!ok() || v < 0.05) return; const t = now(); noise(t, 0.2, { f: 2400, f2: 700, q: 2.5, peak: 0.75 * v, a: 0.01 }); noise(t + 0.03, 0.05, { type: 'highpass', f: 4200, peak: 0.3 * v }); tone(t + 0.02, 0.3, { type: 'triangle', f: 880, f2: 620, peak: 0.16 * v }); };
+  // 맨손으로 높은 난간을 기어오를 때 철망이 흔들리는 소리
+  S.rattle = (dist = 0) => {
+    const v = near(dist, 40); if (!ok() || v < 0.05) return; const t = now();
+    for (let i = 0; i < 5; i++) noise(t + i * 0.028 + Math.random() * 0.01, 0.03, { f: 3200 + Math.random() * 2200, q: 6, peak: 0.22 * v, a: 0.002 });
+    tone(t, 0.12, { type: 'triangle', f: 1480 + Math.random() * 300, f2: 1250, peak: 0.05 * v, a: 0.002 });
+    tone(t, 0.09, { f: 140, f2: 90, peak: 0.16 * v });
+  };
+  // 철망을 긁으며 주르륵 미끄러졌다가 발이 다시 걸린다
+  S.slip = (dist = 0) => {
+    const v = near(dist, 45); if (!ok() || v < 0.05) return; const t = now();
+    noise(t, 0.28, { f: 2600, f2: 900, q: 3.5, peak: 0.5 * v, a: 0.01 });
+    for (let i = 0; i < 6; i++) noise(t + i * 0.035, 0.025, { f: 4200 + i * 300, q: 7, peak: 0.16 * v, a: 0.002 });
+    tone(t + 0.26, 0.14, { f: 120, f2: 55, peak: 0.45 * v }); noise(t + 0.26, 0.06, { type: 'lowpass', f: 900, peak: 0.3 * v });
+  };
+  // 휜 철망을 잡아당겨 벌리는 소리 (끼익)
+  S.creak = (dist = 0) => {
+    const v = near(dist, 45); if (!ok() || v < 0.05) return; const t = now(), f0 = 180 + Math.random() * 60;
+    tone(t, 0.32, { type: 'sawtooth', f: f0, f2: f0 * 1.35, peak: 0.09 * v, a: 0.03, curve: 'lin' });
+    noise(t, 0.3, { f: 900, f2: 1400, q: 9, peak: 0.28 * v, a: 0.04 });
+    for (let i = 0; i < 4; i++) noise(t + 0.05 + i * 0.06, 0.015, { f: 3000, q: 4, peak: 0.12 * v, a: 0.001 });
+  };
+  // 철망이 툭 뜯겨 나가며 철선이 튕겨 우는 소리
+  S.pop = (dist = 0) => {
+    const v = near(dist, 55); if (!ok() || v < 0.05) return; const t = now();
+    tone(t, 0.04, { type: 'square', f: 2400, f2: 700, peak: 0.25 * v, a: 0.001 });
+    for (const [m, a] of [[1, 1], [2.3, 0.5], [3.7, 0.25]]) tone(t + 0.01, 0.6 / m, { f: 520 * m, f2: 470 * m, peak: 0.18 * a * v, a: 0.002 });
+    noise(t, 0.1, { type: 'lowpass', f: 1800, peak: 0.45 * v });
+    tone(t, 0.18, { f: 140, f2: 60, peak: 0.6 * v });
+  };
   // 손을 놓은 뒤의 정적: 온 소리를 잠깐 낮춘다
   S.hush = (sec = 2.2) => { if (!S.ready || !master) return; const t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(master.gain.value, t); master.gain.linearRampToValueAtTime(0.07, t + 0.12); master.gain.setValueAtTime(0.07, t + sec); master.gain.linearRampToValueAtTime(0.85, t + sec + 1.1); };
   // 승격 통보
@@ -1083,24 +1123,34 @@ function softDotTex(inner = 'rgba(255,255,255,1)', outer = 'rgba(255,255,255,0)'
 }
 
 // ───────────────────────── 15 org: 관할·예산·과태료·구매 목록·저장 ─────────────────────────
-const SEG = [[-90, -30], [-30, 30], [30, 90]];           // 난간 구간 (남·중앙·북)
+// 난간 칸: 한쪽 보도를 30m 씩 여섯 칸으로 나눈다 (남단 → 북단). 칸마다 따로 세운다.
+const NC = 6;
+const SEG = [[-90, -60], [-60, -30], [-30, 0], [0, 30], [30, 60], [60, 90]];
 const sideIx = (side) => (side > 0 ? 0 : 1);            // 0 동측, 1 서측
-const segOf = (z) => (z < -30 ? 0 : (z < 30 ? 1 : 2));
-const SIDE_NAME = ['동측', '서측'], SEG_NAME = ['남', '중앙', '북'];
+const segOf = (z) => clamp(Math.floor((z + 90) / 30), 0, NC - 1);
+const SIDE_NAME = ['동측', '서측'], SEG_NAME = ['남단', '남', '중앙남', '중앙북', '북', '북단'];
+const cells0 = (v = 0) => [Array(NC).fill(v), Array(NC).fill(v)];
 // 직함과 관할: 승격은 무사고 연속 일수로 통보된다
 const RANK = ['자살방지사', '선임 자살방지사', '수석 자살방지사', '교장'];
-const RANK_ZONE = ['동측 중앙 구간', '동측 전 구간', '양측 전 구간', '○○대교 전 구간'];   // 보도와 그 앞 차도까지
+const RANK_ZONE = ['동측 중앙 구간', '동측 전 구간', '○○대교 전 구간', '○○대교 전 구간'];   // 보도와 그 앞 차도까지 (교장은 수석과 같은 구역)
+const RANK_PLACE = ['다리 위', '다리 위 · 초소', '관리소 3층', '교장실 28층'];             // 수석부터는 하루를 책상에서 시작한다
 const RANK_NEED = [2, 2, 2];                              // 다음 직함까지 필요한 무사고 연속 일수
 const ORG_NAMES = RANK;
+// 책상 시점(DESK_VIEW)에서 결재 판·상단 카드·출동 요청 띠에 가리지 않고 보이는 보도 구간 (동측 e·서측 w, z 범위).
+// PC와 여러 휴대폰 화면에서 잰 것의 공통 구간이다. 새 수법을 처음 보여 줄 자리를 여기서 고른다. 수석 때 서측 보도는 휴대폰에서 안 보인다.
+const DEBUT_VIEW = [null, null, { want: -52, e: [-56, -48], w: null }, { want: -21, e: [-26, -16], w: [-32, -22] }];
 const EXIT_TIME = [0, 1.2, 11, 34];                       // 자리에서 일어나 다리에 서기까지 (초)
 const STAFF_MAX = [0, 2, 4, 6];
 const ADAPT_CAP = [0.3, 0.6, 0.8, 99];                    // 교장부터는 한계가 없다                   // 직함이 오를수록 사람들이 준비해 오는 정도의 한계도 오른다
-const MONEY = { ccost: 10000, wage: 20000, donate: 20000, repair: 10000, base: [50000, 120000, 250000, 400000], bonusRate: 0.5, bonusCap: 6, prize: 100000 };
+const MONEY = { ccost: 10000, wage: 35000, hire: 60000, donate: 20000, repair: 10000, weakFix: 40000, base: [50000, 100000, 160000, 250000], grant: [0, 250000, 600000, 0], bonusRate: 0.25, bonusCap: 4, prize: 100000 };   // grant: 관할이 넓어질 때 한 번 나오는 정비비
+const JOBS = 3;                                           // 하룻밤에 할 수 있는 공사 (근무가 끝난 뒤에만 한다)
+// 사람들이 난간에 맞춰 들고 오는 수법. 하루에 하나씩, 처음 쓰는 한 사람은 주인공 눈앞에서 보여 준다.
+const ADAPT_ORDER = ['clamb', 'tramp', 'pogo', 'carry', 'suit', 'cutter'];
 
 const Org = {
   reset() {
     this.cash = 0; this.total = 0; this.stage = 0;
-    this.fence = [[0, 0, 0], [0, 0, 0]]; this.elec = [[0, 0, 0], [0, 0, 0]]; this.wire = [[0, 0, 0], [0, 0, 0]];
+    this.fence = cells0(); this.elec = cells0(); this.wire = cells0();
     this.roadFence = [0, 0]; this.roof = [0, 0]; this.cctv = [0, 0]; this.auto = [0, 0];
     this.cover = { ordered: false, panels: 0, safe: 0 };
     this.endingRecord = null;
@@ -1108,7 +1158,9 @@ const Org = {
     this.ord = { misu: 0, near: 0, gaze: 0, stop: 0, gear: 0 };
     this.law = { raise: 0, repeat: 0, family: 0, deposit: 0, levy: 0 };   // 법안은 이번 판에서 쓰지 않는다 (자리만 둔다)
     this.pr = { slogan: 0, statue: 0, tv: 0 };
-    this.docs = []; this.holes = []; this.regular = 0; this.reg = null;
+    this.docs = []; this.holes = []; this.weak = []; this.regular = 0; this.reg = null;
+    this.jobs = 0;                                                         // 오늘 밤 한 공사 건수
+    this.unlock = [];                                                      // 사람들이 쓰기 시작한 수법 (ADAPT_ORDER)
     this.elecAge = 0; this.wireAge = 0;                                    // 전기 난간·가시 철조망을 세운 지 며칠째인가 (사람들이 거기에 맞춰 준비해 온다)
     this.streak = 0; this.rankDays = 0; this.best = 0; this.adapt = 0; this.caught = 0;   // streak: 무사고 연속 일수 · rankDays: 지금 직함에서 쌓은 무사고 연속 일수
     this.life = { days: 0, fined: 0, occur: 0, complaint: 0, returns: 0 };
@@ -1118,25 +1170,31 @@ const Org = {
   anyFence() { return this.fence[0].some(Boolean) || this.fence[1].some(Boolean); },
   anyElec() { return this.elec[0].some(Boolean) || this.elec[1].some(Boolean); },
   anyWire() { return this.wire[0].some(Boolean) || this.wire[1].some(Boolean); },
+  has(k) { return this.unlock.includes(k); },
   baseBudget() { return MONEY.base[this.stage]; },
   bonusFor(streak) { return Math.round(this.baseBudget() * MONEY.bonusRate * Math.min(streak, MONEY.bonusCap) / 1000) * 1000; },
 };
 Org.reset();
 
+// 내절단 덮개 보강 공사: 무사고인 날마다 네 칸씩, 북단부터 남단으로 동측·서측을 번갈아 덮는다 (남은 칸이 사무실 쪽에 모인다).
+// 관할 내 발생이 있던 날은 공사가 멈춘다. 덮어 둔 칸은 그대로 남는다.
+const COVER_ORDER = []; for (let g = NC - 1; g >= 0; g--) for (const s of [0, 1]) COVER_ORDER.push([s, g]);
+const COVER_IX = [[], []]; COVER_ORDER.forEach(([s, g], k) => { COVER_IX[s][g] = k; });
 const Cover = {
-  target: 3,
-  sealed(s, g) { return s * 3 + g < Org.cover.panels; },
-  status() { return `보강 ${Org.cover.panels}/6구간 · 공사 중 무사고 ${Org.cover.safe}/${this.target}일`; },
+  target: 3, all: COVER_ORDER.length, perDay: COVER_ORDER.length / 3,
+  sealed(s, g) { return COVER_IX[s][g] < Org.cover.panels; },
+  status() { return `보강 ${Org.cover.panels}/${this.all}칸 · 무사고 ${Org.cover.safe}/${this.target}일`; },
   finishShift(st) {
     const c = Org.cover;
-    if (!c.ordered || c.panels === 6) return;
-    c.safe = st.occur ? 0 : c.safe + 1;
-    // 기설치 구간은 보존하고 마지막 두 구간은 연속 무사고 검수 뒤에 인계한다.
-    const panels = Math.max(c.panels, Math.min(c.safe, this.target) * 2);
+    if (!c.ordered || c.panels >= this.all) return;
+    if (st.occur) return;
+    c.safe = Math.min(this.target, c.safe + 1);
+    const panels = Math.min(this.all, c.safe * this.perDay);
     if (panels === c.panels) return;
     c.panels = panels;
     const replaced = Org.holes.filter(h => this.sealed(h.s, h.g));
     Org.holes = Org.holes.filter(h => !this.sealed(h.s, h.g));
+    Org.weak = Org.weak.filter(w => !this.sealed(w.s, w.g));
     for (const h of replaced) Build.layCell(h.s, h.g);
     Build.sync();
   },
@@ -1147,18 +1205,21 @@ const Zone = {
   z0() { return Org.stage === 0 ? -30 : -BR.HALF; },
   z1() { return Org.stage === 0 ? 30 : BR.HALF; },
   hasSide(s) { return s === 0 || Org.stage >= 2; },
-  hasCell(s, g) { return this.hasSide(s) && (Org.stage >= 1 || g === 1); },
+  hasCell(s, g) { return this.hasSide(s) && (Org.stage >= 1 || g === 2 || g === 3); },
   has(side, z) { return this.hasSide(sideIx(side)) && z >= this.z0() - 0.5 && z <= this.z1() + 0.5; },
-  cells() { const c = []; for (let s = 0; s < 2; s++) for (let g = 0; g < 3; g++) if (this.hasCell(s, g)) c.push([s, g]); return c; },
+  cells() { const c = []; for (let s = 0; s < 2; s++) for (let g = 0; g < NC; g++) if (this.hasCell(s, g)) c.push([s, g]); return c; },
   name() { return RANK_ZONE[Org.stage]; },
   // 난간 단계: 0 없음 · 1 안전 난간 · 2 전기 · 3 철조망 · 4 덮개 · 5 내절단 덮개
   tier(s, g) { if (Cover.sealed(s, g)) return 5; return !Org.fence[s][g] ? 0 : (Org.roof[s] ? 4 : (Org.wire[s][g] ? 3 : (Org.elec[s][g] ? 2 : 1))); },
   tierAt(side, z) { return this.tier(sideIx(side), segOf(z)); },
   maxTier() { let m = 0; for (const [s, g] of this.cells()) m = Math.max(m, this.tier(s, g)); return m; },
   fenced() { let n = 0; const c = this.cells(); for (const [s, g] of c) n += Org.fence[s][g] ? 1 : 0; return n / c.length; },
-  // 커터로 잘린 자리 (난간 모듈 번호). 그날 근무가 끝날 때까지 남는다.
+  // 커터로 잘리거나 허술한 곳이 뜯긴 자리 (난간 모듈 번호). 그날 근무가 끝날 때까지 남는다.
   holeNear(side, z) { const s = sideIx(side); if (Cover.sealed(s, segOf(z))) return null; for (const h of Org.holes) if (h.s === s && Math.abs(h.z - z) < 1.05) return h; return null; },
   holesIn(s, g) { return Org.holes.filter((h) => h.s === s && h.g === g); },
+  // 허술한 곳 (점검에서 나온 휜 철망). 보수할 때까지 남는다.
+  weakNear(side, z) { const s = sideIx(side); if (Cover.sealed(s, segOf(z))) return null; for (const w of Org.weak) if (w.s === s && Math.abs(w.z - z) < 1.05) return w; return null; },
+  weakIn(s, g) { return Org.weak.filter((w) => w.s === s && w.g === g); },
 };
 
 // ── 위반과 과태료 ──
@@ -1170,7 +1231,7 @@ const OFF = {
   stop: { name: '다리 위 정지', base: 5000, rule: '자살방지 조례 제10조' },
   gear: { name: '도약·절단 기구 반입', base: 10000, rule: '자살방지 조례 제11조' },
 };
-const ATTEMPT_ST = { approach: 1, hold: 1, climb: 1, tover: 1, hang: 1, fapproach: 1, fhold: 1, rturn: 1, rgaze: 1, edge: 1, rstep: 1, rwait: 1, gset: 1, gbounce: 1, gcharge: 1, glift: 1, gcut: 1, dazed: 1, snag: 1 };
+const ATTEMPT_ST = { approach: 1, hold: 1, climb: 1, tover: 1, hang: 1, fapproach: 1, fhold: 1, rturn: 1, rgaze: 1, edge: 1, rstep: 1, rwait: 1, gset: 1, gbounce: 1, gcharge: 1, glift: 1, gcut: 1, dazed: 1, snag: 1, fclimb: 1, gpry: 1 };
 // 지금 이 사람에게 부과할 수 있는 위반 (없으면 null)
 function offenseOf(p) {
   if (!p.active || p.mode || !Zone.has(p.side, p.z)) return null;
@@ -1197,21 +1258,23 @@ function pushDoc(kind, amount, who) { Org.docs.push({ kind, amount, who }); if (
 const DOC_NAME = { staff: '과태료 부과 (단속요원)', mail: '과태료 부과 (우편 고지)' };
 
 // ── 구매 목록 ──
-// kind: seg(구간 6칸) | side(양쪽 2칸) | one(한 번) | staff(증원·감원)
+// kind: seg(칸 12개) | side(양쪽 2칸) | one(한 번) | staff(증원·감원) | repair(허술한 곳 보수)
+// job: 공사. 근무가 끝난 뒤에만 하고, 하룻밤에 JOBS 건까지. cells: 한쪽 여섯 칸에 한꺼번에 단다.
 const SHOP = [
-  { tab: 'fac', id: 'fence', kind: 'seg', name: '안전 난간', spec: '높이 2.5m · 상단 와이어 감지', price: 120000, note: '맨몸으로는 넘기 어렵습니다.' },
+  { tab: 'fac', id: 'fence', kind: 'seg', job: 1, name: '안전 난간', spec: '한 칸(30m) 150,000원', price: 150000, note: '높이 2.5m. 맨몸으로는 넘기 어렵습니다.' },
+  { tab: 'fac', id: 'repair', kind: 'repair', job: 1, name: '난간 보수', spec: '허술한 곳 한 곳 40,000원', price: MONEY.weakFix, note: '점검에서 나온 허술한 곳을 한꺼번에 고칩니다.' },
   { tab: 'fac', id: 'kick', kind: 'one', name: '전동 킥보드', spec: '업무용 1대', price: 150000, note: '빨리 갑니다. 바로 서지 못합니다. 붙잡으려면 뛰어내려야 합니다. 행인과 부딪히면 민원이 접수됩니다.', owned: () => !!Org.kick },
-  { tab: 'fac', id: 'roadFence', kind: 'side', name: '차도 측 펜스', spec: '보도와 차도 사이 · 직원 통로 3곳', price: 200000, note: '보도에서 차도로 내려설 수 없게 합니다. 건너편에 갈 때도 직원 통로로만 드나듭니다.', stage: 1, need: (s) => (Org.fence[s].every(Boolean) ? null : '그쪽 난간 3구간 먼저') },
-  { tab: 'fac', id: 'cctv', kind: 'side', name: 'CCTV', spec: '감지 범위 확대 · 위반 행동 표시', price: 120000, note: '설치한 쪽에서는 감지가 넓고 정확해집니다. 위반자를 화면에 표시하고, 단속요원이 멀리서도 알아챕니다.', stage: 1 },
-  { tab: 'fac', id: 'elec', kind: 'seg', name: '전기 난간', spec: '상단 고압선', price: 300000, note: '윗부분에 닿으면 감전되어 떨어집니다.', stage: 2, need: (s, g) => (Org.fence[s][g] ? null : '안전 난간 먼저') },
-  { tab: 'fac', id: 'auto', kind: 'side', name: '무인 단속기', spec: '우편 고지', price: 300000, note: '붙잡지 않고 우편으로 고지합니다. 결재하면 징수됩니다.', stage: 2, need: (s) => (!Org.cctv[s] ? '그쪽 CCTV 먼저' : (Org.ord.near ? null : '난간 접근 과태료 조례 먼저')) },
-  { tab: 'fac', id: 'wire', kind: 'seg', name: '가시 철조망', spec: '상단 원형 철조망', price: 450000, note: '넘어가려 하면 옷이 걸립니다.', stage: 3, need: (s, g) => (Org.elec[s][g] ? null : '전기 난간 먼저') },
-  { tab: 'fac', id: 'roof', kind: 'side', name: '보도 덮개', spec: '난간과 펜스 위를 덮는 지붕', price: 300000, note: '난간 위로는 넘을 수 없게 합니다.', stage: 3, need: (s) => (Org.roadFence[s] ? null : '그쪽 차도 측 펜스 먼저') },
-  { tab: 'fac', id: 'cover', kind: 'one', name: '내절단 덮개 보강 공사', spec: '양측 보도 · 6구간', price: 900000, stage: 3,
-    note: '강 쪽 벽과 천장을 함께 보강합니다. 완공 구간은 절단되지 않습니다. 착공 후 무사고 3일 연속이면 전 구간을 준공합니다.',
-    owned: () => Org.cover.ordered, need: () => !Org.roof.every(Boolean) ? '양측 보도 덮개 먼저' : G.phase !== 'manage' ? '퇴근 후 발주' : null },
-  { tab: 'org', id: 'staff', kind: 'staff', name: '단속요원', spec: '채용 40,000원 · 일당 20,000원', price: 40000, note: '보도를 순찰하며 위반자를 붙잡아 고지서를 끊습니다. 끊은 고지서는 결재해야 징수됩니다.', stage: 1 },
-  { tab: 'org', id: 'eSign', kind: 'one', name: '전자결재', spec: '결재 자동 처리', price: 200000, note: '쌓인 서류를 자동으로 결재합니다.', stage: 2, owned: () => !!Org.eSign },
+  { tab: 'fac', id: 'roadFence', kind: 'side', job: 1, name: '차도 측 펜스', spec: '보도와 차도 사이 · 직원 통로 3곳', price: 250000, note: '보도에서 차도로 내려설 수 없게 합니다. 건너편에 갈 때도 직원 통로로만 드나듭니다.', stage: 1, need: (s) => (Org.fence[s].every(Boolean) ? null : '그쪽 난간 여섯 칸 먼저') },
+  { tab: 'fac', id: 'cctv', kind: 'side', job: 1, name: 'CCTV', spec: '감지 범위 확대 · 위반 행동 표시', price: 150000, note: '설치한 쪽에서는 감지가 넓고 정확해집니다. 위반자를 화면에 표시하고, 단속요원이 멀리서도 알아챕니다.', stage: 1 },
+  { tab: 'fac', id: 'elec', kind: 'side', cells: 1, job: 1, name: '전기 난간', spec: '한쪽 여섯 칸 · 상단 고압선', price: 450000, note: '윗부분에 닿으면 감전되어 떨어집니다. 철망을 뜯으려 해도 감전됩니다.', stage: 2, need: (s) => (Org.fence[s].every(Boolean) ? null : '그쪽 난간 여섯 칸 먼저') },
+  { tab: 'fac', id: 'auto', kind: 'side', job: 1, name: '무인 단속기', spec: '우편 고지', price: 300000, note: '붙잡지 않고 우편으로 고지합니다. 결재하면 징수됩니다.', stage: 2, need: (s) => (!Org.cctv[s] ? '그쪽 CCTV 먼저' : (Org.ord.near ? null : '난간 접근 과태료 조례 먼저')) },
+  { tab: 'fac', id: 'wire', kind: 'side', cells: 1, job: 1, name: '가시 철조망', spec: '한쪽 여섯 칸 · 상단 원형 철조망', price: 450000, note: '넘어가려 하면 옷이 걸립니다.', stage: 3, need: (s) => (Org.elec[s].every(Boolean) ? null : '그쪽 전기 난간 먼저') },
+  { tab: 'fac', id: 'roof', kind: 'side', job: 1, name: '보도 덮개', spec: '난간과 펜스 위를 덮는 지붕', price: 300000, note: '난간 위로는 넘을 수 없게 합니다.', stage: 3, need: (s) => (!Org.wire[s].every(Boolean) ? '그쪽 철조망 먼저' : (Org.roadFence[s] ? null : '그쪽 차도 측 펜스 먼저')) },
+  { tab: 'fac', id: 'cover', kind: 'one', job: 1, name: '내절단 덮개 보강 공사', spec: '양측 보도 · 12칸', price: 900000, stage: 3,
+    note: '강 쪽 벽과 천장을 함께 보강합니다. 완공한 칸은 자르거나 뜯을 수 없습니다. 무사고인 날마다 네 칸씩 덮고, 사고가 난 날은 공사가 멈춥니다.',
+    owned: () => Org.cover.ordered, need: () => (!Org.roof.every(Boolean) ? '양측 보도 덮개 먼저' : null) },
+  { tab: 'org', id: 'staff', kind: 'staff', name: '단속요원', spec: '채용 60,000원 · 일당 35,000원', price: MONEY.hire, note: '보도를 순찰하며 위반자를 붙잡아 고지서를 끊습니다. 끊은 고지서는 결재해야 징수됩니다.', stage: 1 },
+  { tab: 'org', id: 'eSign', kind: 'one', name: '전자결재', spec: '결재 자동 처리', price: 300000, note: '쌓인 서류를 자동으로 결재합니다.', stage: 2, owned: () => !!Org.eSign },
   { tab: 'law', id: 'misu', kind: 'one', grp: 'ord', name: '미수 과태료 조례', spec: '20,000원', price: 100000, note: '난간에 손을 댔다가 돌아서는 사람에게도 부과합니다.', stage: 1, owned: () => !!Org.ord.misu, need: () => (Org.anyFence() ? null : '안전 난간 설치 뒤') },
   { tab: 'law', id: 'near', kind: 'one', grp: 'ord', name: '난간 접근 과태료 조례', spec: '10,000원', price: 100000, note: '난간 1m 안에 멈춰 선 사람에게 부과합니다.', stage: 1, owned: () => !!Org.ord.near, need: () => (Org.ord.misu ? null : '미수 과태료 조례 먼저') },
   { tab: 'law', id: 'gaze', kind: 'one', grp: 'ord', name: '강 응시 과태료 조례', spec: '10,000원', price: 120000, note: '멈춰 서서 강을 바라보는 사람에게 부과합니다.', stage: 1, owned: () => !!Org.ord.gaze, need: () => (Org.ord.near ? null : '난간 접근 과태료 조례 먼저') },
@@ -1223,14 +1286,17 @@ const SHOP = [
 ];
 const SHOP_BY = {}; for (const it of SHOP) SHOP_BY[it.id] = it;
 const Shop = {
-  price(it) { return it.price; },
+  price(it) { return it.kind === 'repair' ? it.price * Math.max(1, Org.weak.length) : it.price; },
+  installed(it, a) { return it.cells ? Org[it.id][a].every(Boolean) : !!Org[it.id][a]; },
   // 살 수 없는 이유 (살 수 있으면 null)
   why(it, a, b) {
     if (it.stage && Org.stage < it.stage) return RANK[it.stage] + '부터';
     if (it.kind === 'seg') { if (!Zone.hasCell(a, b)) return '관할 밖'; if (Org[it.id][a][b]) return '설치됨'; const n = it.need && it.need(a, b); if (n) return n; }
-    else if (it.kind === 'side') { if (!Zone.hasSide(a)) return '관할 밖'; if (Org[it.id][a]) return '설치됨'; const n = it.need && it.need(a); if (n) return n; }
+    else if (it.kind === 'side') { if (!Zone.hasSide(a)) return '관할 밖'; if (this.installed(it, a)) return '설치됨'; const n = it.need && it.need(a); if (n) return n; }
     else if (it.kind === 'staff') { if (Org.staff >= STAFF_MAX[Org.stage]) return '정원 ' + STAFF_MAX[Org.stage] + '명'; }
+    else if (it.kind === 'repair') { if (!Org.weak.length) return '허술한 곳 없음'; }
     else { if (it.owned && it.owned()) return it.grp ? '시행 중' : '완료'; const n = it.need && it.need(); if (n) return n; }
+    if (it.job) { if (G.phase !== 'manage') return '퇴근 후'; if (Org.jobs >= JOBS) return '공사 마감'; }
     if (Org.cash < this.price(it)) return '예산 부족';
     return null;
   },
@@ -1238,9 +1304,11 @@ const Shop = {
     if (this.why(it, a, b)) return false;
     const cost = this.price(it);
     Org.cash -= cost;
+    if (it.job) Org.jobs++;
     if (it.kind === 'seg') Org[it.id][a][b] = 1;
-    else if (it.kind === 'side') Org[it.id][a] = 1;
+    else if (it.kind === 'side') { if (it.cells) Org[it.id][a].fill(1); else Org[it.id][a] = 1; }
     else if (it.kind === 'staff') Org.staff++;
+    else if (it.kind === 'repair') this.lastRepair = Build.repairWeak();
     else if (it.id === 'cover') Org.cover.ordered = true;
     else if (it.id === 'eSign') Org.eSign = 1;
     else if (it.id === 'kick') Org.kick = 1;
@@ -1255,7 +1323,7 @@ const Shop = {
 // ── 저장 ──
 const Save = {
   KEY: 'bangjisa.save.v2',
-  FIELDS: ['cash', 'total', 'stage', 'fence', 'elec', 'wire', 'roadFence', 'roof', 'cctv', 'auto', 'staff', 'eSign', 'kick', 'ord', 'pr', 'regular', 'reg', 'streak', 'rankDays', 'best', 'adapt', 'caught', 'life', 'elecAge', 'wireAge', 'cover', 'endingRecord'],
+  FIELDS: ['cash', 'total', 'stage', 'fence', 'elec', 'wire', 'roadFence', 'roof', 'cctv', 'auto', 'staff', 'eSign', 'kick', 'ord', 'pr', 'regular', 'reg', 'streak', 'rankDays', 'best', 'adapt', 'caught', 'life', 'elecAge', 'wireAge', 'cover', 'endingRecord', 'weak', 'jobs', 'unlock'],
   write() {
     try {
       const d = { v: 2, day: G.day, playT: G.playT, serial: G.serial, org: {} };
@@ -1270,8 +1338,25 @@ const Save = {
     for (const k of this.FIELDS) if (k in d.org && d.org[k] !== undefined) {
       if (k === 'ord' || k === 'pr' || k === 'life' || k === 'cover') Object.assign(Org[k], d.org[k]); else Org[k] = d.org[k];
     }
+    // 예전 기록(60m 구간 세 칸): 한 구간을 30m 칸 둘로 나눠 옮긴다. 보강 공사도 같은 비율로 옮긴다.
+    const old = Array.isArray(Org.fence[0]) && Org.fence[0].length === 3;
+    for (const k of ['fence', 'elec', 'wire']) {
+      const a = Org[k];
+      Org[k] = cells0();
+      if (Array.isArray(a)) for (let s = 0; s < 2; s++) for (let g = 0; g < NC; g++) Org[k][s][g] = (a[s] && (old ? a[s][g >> 1] : a[s][g])) ? 1 : 0;
+    }
+    if (old) { Org.cover.panels = Math.min(Cover.all, (Org.cover.panels || 0) * 2); Org.cover.safe = Math.floor(Org.cover.panels / Cover.perDay); }
+    if (!Array.isArray(Org.weak)) Org.weak = [];
+    Org.weak = Org.weak.filter((w) => w && w.g < NC && Org.fence[w.s] && Org.fence[w.s][w.g]);
+    if (!(Org.jobs >= 0)) Org.jobs = 0;
     if (d.org.elecAge === undefined && Org.anyElec()) Org.elecAge = 3;      // 예전 기록: 이미 세워 둔 난간에는 사람들이 적응해 있다
     if (d.org.wireAge === undefined && Org.anyWire()) Org.wireAge = 3;
+    if (!Array.isArray(Org.unlock) || d.org.unlock === undefined) { // 예전 기록: 지금 난간에 맞는 수법은 이미 다 퍼져 있다
+      Org.unlock = [];
+      if (Org.anyFence()) Org.unlock.push('clamb', 'tramp', 'pogo', 'carry');
+      if (Org.anyElec() && Org.elecAge >= 1) Org.unlock.push('suit', 'cutter');
+      else if (Org.anyWire() || Org.roof.some(Boolean)) Org.unlock.push('cutter');
+    }
     Org.docs = (d.docs || []).map((x) => ({ kind: x[0], amount: x[1], who: '' }));
     G.day = d.day || 1; G.playT = d.playT || 0; G.serial = d.serial || 0;
   },
@@ -1880,12 +1965,12 @@ function updateSunShadow(px, pz) {
 // ───────────────────────── 22 build: 사서 세우는 시설 (난간·펜스·덮개·사무실·CCTV·홍보물) ─────────────────────────
 const ROADFENCE_X = 10.62, GATES_Z = [-53, 7, 67], OFFICE_GATE = { x: 13.3, z: -81 };
 const inStaffGate = (z) => GATES_Z.some((g) => Math.abs(z - g) < 0.9);
-const FENCE_N = 30;                                        // 구간 하나에 난간 모듈 30개 (2m 간격)
+const FENCE_N = 15;                                        // 칸 하나에 난간 모듈 15개 (2m 간격)
 const fenceModZ = (g, i) => SEG[g][0] + 1 + i * 2;
 const Build = {
-  scene: null, fence: [[null, null, null], [null, null, null]], elec: [[null, null, null], [null, null, null]], wire: [[null, null, null], [null, null, null]],
-  reinforcement: [[null, null, null], [null, null, null]],
-  roadFence: [null, null], roof: [null, null], panels: [null, null], roofHoles: [],
+  scene: null, fence: cells0(null), elec: cells0(null), wire: cells0(null),
+  reinforcement: cells0(null),
+  roadFence: [null, null], roof: [null, null], panels: [null, null], roofHoles: [], weakMeshes: [],
   cctv: [null, null], slogan: null, statue: null, tv: null, tvMan: null, office: [null, null, null, null], deskView: false, doorOpen: false, signs: null, signStage: -1,
   init(scene) { this.scene = scene; this.fenceGeo = null; this.sync(); },
   add(o, shadow) { if (shadow) o.castShadow = true; fixed(o); this.scene.add(o); return o; },
@@ -2153,18 +2238,117 @@ const Build = {
     inst.frustumCulled = false; fixed(inst); this.scene.add(inst);
     return inst;
   },
-  // 난간 모듈을 다시 놓는다 (사무실 문·잘린 자리는 비운다)
+  // 난간 모듈을 다시 놓는다 (사무실 문·잘린 자리는 비우고, 허술한 곳은 휜 모듈로 바꿔 끼운다)
   layCell(s, g) {
-    const side = s === 0 ? 1 : -1, d = new T.Object3D(), holes = Zone.holesIn(s, g);
+    const side = s === 0 ? 1 : -1, d = new T.Object3D(), holes = Zone.holesIn(s, g), weak = Zone.weakIn(s, g);
     for (const inst of [this.fence[s][g], this.elec[s][g], this.wire[s][g]]) {
       if (!inst) continue;
+      const base = inst === this.fence[s][g];
       for (let i = 0; i < FENCE_N; i++) {
         const z = fenceModZ(g, i);
-        const gone = (side > 0 && Math.abs(z - OFFICE_GATE.z) < 0.5) || holes.some((h) => h.i === i);
+        const gone = (side > 0 && Math.abs(z - OFFICE_GATE.z) < 0.5) || holes.some((h) => h.i === i) || (base && weak.some((w) => w.i === i));
         d.position.set(side * BR.RAILX, 0, z); d.rotation.y = side > 0 ? 0 : PI; d.scale.setScalar(gone ? 0 : 1); d.updateMatrix(); inst.setMatrixAt(i, d.matrix);
       }
       inst.instanceMatrix.needsUpdate = true;
     }
+  },
+  // ── 허술한 곳: 철망이 빠지고 휜 모듈 (모듈 기준: +x 가 강 쪽, 높은 난간과 같은 짜임). tape: 점검에서 찾아 테이프를 둘러 둔 것 ──
+  weakModule(tape) {
+    const key = tape ? 'weakGeoT' : 'weakGeo';
+    if (this[key]) return this[key];
+    const p = [], Y0 = BR.CURB + 0.25, LOW = BR.CURB + BR.RAIL_H, MID = BR.CURB + 1.95, TOP = BR.CURB + 2.5, H = MID - LOW;
+    const C1 = 0xe6ecef, C2 = 0x6f7982, RUST = 0xb8562a, RUST2 = 0x7d3f22;
+    p.push(xf(box(0.09, MID - Y0, 0.09, C1), 0, (MID + Y0) / 2, -0.955));
+    for (const k of [0.55, 1.05, 1.42]) p.push(xf(box(0.097, 0.13, 0.097, RUST2), 0, Y0 + k, -0.955));    // 기둥에 슨 녹
+    p.push(xf(box(0.06, 0.06, 1.02, C1), 0.03, MID - 0.11, -0.5, 0.22, 0, 0.05));                          // 가운데가 꺾여 처진 윗대
+    p.push(xf(box(0.06, 0.06, 1.02, C1), 0.03, MID - 0.11, 0.5, -0.22, 0, 0.05));
+    for (let i = 0; i < 9; i++) {
+      if (i >= 2 && i <= 6) continue;                                                                     // 빠진 철선 (사람이 빠져나갈 만한 틈)
+      const bent = i === 1 ? -0.42 : i === 7 ? 0.42 : 0;                                                    // 틈 양쪽 철선은 벌어져 강 쪽으로 휘었다
+      p.push(xf(cyl(0.014, 0.014, H, bent ? RUST : C1, 4, true), bent ? 0.09 : 0, LOW + H / 2, -0.86 + i * 0.215, bent, 0, bent ? -0.2 : 0));
+    }
+    for (const zi of [-0.43, -0.215, 0, 0.215, 0.43]) {                                                  // 끊긴 철선 끝
+      p.push(xf(cyl(0.013, 0.013, 0.18, RUST, 4, true), 0.06, LOW + 0.08, zi, 0, 0, 0.9));
+      p.push(xf(cyl(0.013, 0.013, 0.16, RUST, 4, true), 0.05, MID - 0.22, zi + 0.04, 0.35, 0, -0.8));
+    }
+    p.push(xf(cyl(0.014, 0.014, 0.66, RUST, 4, true), 0.17, MID - 0.45, 0.12, 0.2, 0, 0.62));             // 덜렁거리는 철선 하나
+    const dx = -0.42, dy = TOP - MID, len = Math.hypot(dx, dy), ang = Math.atan2(-dx, dy);
+    p.push(xf(box(0.07, len, 0.07, C1), dx / 2, MID + dy / 2, -0.955, 0, 0, ang));
+    for (let k = 1; k <= 4; k++) { const f = k / 4.15; p.push(xf(box(0.02, 0.02, 2.0, C2), dx * f, MID + dy * f, 0)); }
+    if (tape) for (const [y, tilt] of [[LOW + 0.5, 0.18], [LOW + 0.18, -0.12]]) {                          // 노랑·검정 출입금지 테이프
+      for (let k = 0; k < 14; k++) p.push(xf(box(0.012, 0.06, 0.1, k % 2 ? 0x1b1d22 : 0xf4c81c), -0.03, y + (k - 6.5) * 0.1 * Math.sin(tilt), -0.65 + k * 0.1, 0, 0, 0));
+    }
+    this[key] = merge(p);
+    return this[key];
+  },
+  // 덮개 안쪽 벽: 패널 한 장이 아래쪽부터 들떠 있다 (모듈 기준 −x 가 보도 쪽)
+  weakRoofGeo(tape) {
+    const key = tape ? 'weakRGeoT' : 'weakRGeo';
+    if (this[key]) return this[key];
+    const p = [], Y0 = BR.CURB + 0.25;
+    p.push(xf(box(0.012, 1.2, 1.55, 0x232b35), -0.035, Y0 + 0.74, 0));                                      // 들뜬 틈으로 보이는 어둠
+    p.push(xf(box(0.035, 1.25, 1.62, 0xdfe5e9), -0.19, Y0 + 0.82, 0, 0, 0, -0.34));                          // 들린 패널
+    p.push(xf(box(0.05, 0.07, 1.66, 0x6f7982), -0.39, Y0 + 0.22, 0, 0, 0, -0.34));                           // 패널 아래 가장자리
+    for (const z of [-0.62, 0.62]) p.push(xf(box(0.05, 0.08, 0.08, 0x7d3f22), -0.06, Y0 + 1.36, z));        // 볼트가 빠진 자리
+    if (tape) for (const y of [Y0 + 1.15, Y0 + 0.62]) for (let k = 0; k < 16; k++) p.push(xf(box(0.012, 0.06, 0.1, k % 2 ? 0x1b1d22 : 0xf4c81c), -0.08, y, -0.75 + k * 0.1));
+    this[key] = merge(p);
+    return this[key];
+  },
+  syncWeak() {
+    let k = 0;
+    for (const w of Org.weak) {
+      let m = this.weakMeshes[k];
+      if (!m) {
+        m = { f: new T.Mesh(this.weakModule(), World.propMat), r: new T.Mesh(this.weakRoofGeo(), World.propMat) };
+        m.f.castShadow = true; this.scene.add(m.f); this.scene.add(m.r); this.weakMeshes.push(m);
+      }
+      const side = w.s === 0 ? 1 : -1, under = !!(Org.roof[w.s] && !this.deskView);
+      m.f.geometry = this.weakModule(!!w.tape); m.r.geometry = this.weakRoofGeo(!!w.tape);
+      m.f.position.set(side * BR.RAILX, 0, w.z); m.f.rotation.y = side > 0 ? 0 : PI; m.f.visible = !under;
+      m.r.position.set(side * (BR.RAILX - 0.1), 0, w.z); m.r.rotation.y = side > 0 ? 0 : PI; m.r.visible = under;
+      k++;
+    }
+    for (; k < this.weakMeshes.length; k++) { this.weakMeshes[k].f.visible = false; this.weakMeshes[k].r.visible = false; }
+  },
+  // 허술한 곳이 뜯겨 뚫린 자리가 된다 (다음 날 아침에 메운다)
+  breakWeak(w) {
+    const i = Org.weak.indexOf(w); if (i < 0) return null;
+    Org.weak.splice(i, 1);
+    let h = Org.holes.find((x) => x.s === w.s && x.g === w.g && x.i === w.i);
+    if (!h) { h = { s: w.s, g: w.g, i: w.i, z: w.z }; Org.holes.push(h); }
+    this.layCell(w.s, w.g); this.syncRoofHoles(); this.syncWeak();
+    return h;
+  },
+  // 맨손으로 오르다 만 자리: 철망이 휘어 허술해진다 (한 칸에 한 곳까지)
+  bendAt(side, z) {
+    const s = sideIx(side), g = segOf(z);
+    if (!Org.fence[s][g] || Cover.sealed(s, g) || Zone.weakIn(s, g).length || Org.weak.length >= 2 + Org.stage) return null;
+    const i = clamp(Math.round((z - fenceModZ(g, 0)) / 2), 0, FENCE_N - 1), mz = fenceModZ(g, i);
+    if ((s === 0 && Math.abs(mz - OFFICE_GATE.z) < 2.5) || Org.holes.some((h) => h.s === s && h.g === g && h.i === i)) return null;
+    const w = { s, g, i, z: mz }; Org.weak.push(w); this.layCell(s, g); this.syncWeak();
+    return w;
+  },
+  repairWeak() { const n = Org.weak.length; Org.weak.length = 0; for (let s = 0; s < 2; s++) for (let g = 0; g < NC; g++) this.layCell(s, g); this.syncWeak(); return n; },
+  // 근무가 끝나면 난간을 점검한다: 세워 둔 칸에서 허술한 곳이 새로 나온다 (한 칸에 한 곳까지)
+  inspect() {
+    const out = [], max = 2 + Org.stage;
+    let taped = false; for (const w of Org.weak) if (!w.tape) { w.tape = true; taped = true; }       // 낮에 휜 자리도 점검에서 찾아 테이프를 두른다
+    const add = () => {
+      if (Org.weak.length >= max) return;
+      const c = Zone.cells().filter(([s, g]) => Org.fence[s][g] && !Cover.sealed(s, g) && !Zone.weakIn(s, g).length && !Zone.holesIn(s, g).length);
+      if (!c.length) return;
+      const [s, g] = pick(c);
+      for (let k = 0; k < 12; k++) {
+        const i = randi(1, FENCE_N - 2), z = fenceModZ(g, i);
+        if (s === 0 && Math.abs(z - OFFICE_GATE.z) < 2.5) continue;           // 사무실 문 옆은 빼고
+        const w = { s, g, i, z, tape: true }; Org.weak.push(w); out.push(w); return;
+      }
+    };
+    if (chance(0.2 + 0.15 * Math.min(1, Org.adapt))) add();
+    if (chance(0.08)) add();
+    for (const w of out) this.layCell(w.s, w.g);
+    if (out.length || taped) this.syncWeak();
+    return out;
   },
   // z 가 놓인 난간 한 칸의 가운데
   modZ(z) { const g = segOf(z); return fenceModZ(g, clamp(Math.round((z - fenceModZ(g, 0)) / 2), 0, FENCE_N - 1)); },
@@ -2177,7 +2361,7 @@ const Build = {
     if (!h) { h = { s, g, i, z: fenceModZ(g, i) }; Org.holes.push(h); this.layCell(s, g); this.syncRoofHoles(); }
     return h;
   },
-  repairHoles() { const n = Org.holes.length; if (!n) return 0; Org.holes.length = 0; for (let s = 0; s < 2; s++) for (let g = 0; g < 3; g++) this.layCell(s, g); this.syncRoofHoles(); return n; },
+  repairHoles() { const n = Org.holes.length; if (!n) return 0; Org.holes.length = 0; for (let s = 0; s < 2; s++) for (let g = 0; g < NC; g++) this.layCell(s, g); this.syncRoofHoles(); return n; },
   // 덮개 벽에 난 구멍 (어두운 틈으로 보인다)
   syncRoofHoles() {
     let k = 0;
@@ -2237,7 +2421,7 @@ const Build = {
   // Org 상태에 맞춰 보이기·만들기
   sync() {
     for (let s = 0; s < 2; s++) {
-      for (let g = 0; g < 3; g++) {
+      for (let g = 0; g < NC; g++) {
         let lay = false;
         if (Org.fence[s][g] && !this.fence[s][g]) { this.fence[s][g] = this.makeFence(s, g); lay = true; }
         if (Org.elec[s][g] && !this.elec[s][g]) { this.elec[s][g] = this.makeOverlay(s, g, this.elecModule()); this.elec[s][g].signs = this.makeElecSigns(s, g); lay = true; }
@@ -2249,7 +2433,7 @@ const Build = {
       if (Org.cctv[s] && !this.cctv[s]) this.cctv[s] = this.makeCctv(s);
       // 덮개가 있으면 난간 윗부분이 흰 통로 안으로 삐져나오므로 감춘다 (책상에서 내려다볼 때는 다시 보인다)
       const under = !!(Org.roof[s] && !this.deskView);
-      for (let g = 0; g < 3; g++) {
+      for (let g = 0; g < NC; g++) {
         const sealed = Cover.sealed(s, g);
         if (sealed && !this.reinforcement[s][g]) this.reinforcement[s][g] = this.makeReinforcement(s, g);
         if (this.reinforcement[s][g]) this.reinforcement[s][g].visible = sealed && !this.deskView;
@@ -2279,10 +2463,10 @@ const Build = {
       const d = new T.Object3D(); d.position.set(BR.RAILX, 0, OFFICE_GATE.z); d.scale.setScalar(door ? 0 : 1); d.updateMatrix();
       World.railInst.setMatrixAt(Math.round((OFFICE_GATE.z + BR.END - 1) / 2), d.matrix); World.railInst.instanceMatrix.needsUpdate = true;
     }
-    this.syncSigns(); this.syncRoofHoles();
+    this.syncSigns(); this.syncRoofHoles(); this.syncWeak();
   },
   // 저장을 지우고 처음으로 돌아갈 때: 세운 것을 감추고 잘린 자리를 메운다
-  resetAll() { Org.holes.length = 0; for (let s = 0; s < 2; s++) for (let g = 0; g < 3; g++) this.layCell(s, g); this.signStage = -1; this.sync(); },
+  resetAll() { Org.holes.length = 0; Org.weak.length = 0; for (let s = 0; s < 2; s++) for (let g = 0; g < NC; g++) this.layCell(s, g); this.signStage = -1; this.sync(); },
   setDeskView(on) { if (this.deskView !== on) { this.deskView = on; this.sync(); } },
 };
 
@@ -2972,6 +3156,15 @@ function poseSnag(t, time, seed) {
   return t;
 }
 // 서서 난간 철선을 자른다
+// 허술한 곳의 철망을 잡고 홱홱 잡아당긴다 (뒤로 몸을 젖혔다 붙었다)
+function posePry(t, time, seed) {
+  resetPose(t);
+  const y = Math.max(0, Math.sin(time * 7.5 + seed));
+  t.lean = -0.04 - 0.2 * y; t.spine = 0.06; t.head = -0.12 + 0.08 * y; t.py = -0.05 - 0.06 * y;
+  t.aLf = 1.42; t.aRf = 1.36; t.aLo = t.aRo = 0.18; t.eL = t.eR = 0.35 + 0.45 * y;
+  t.lLf = 0.42; t.kL = 0.55 + 0.2 * y; t.lRf = -0.12; t.kR = 0.22 + 0.1 * y;
+  return t;
+}
 function poseCut(t, time, seed) {
   poseIdle(t, time, seed);
   const s = Math.sin(time * 8.5);
@@ -3115,7 +3308,7 @@ class Person extends Actor {
     this.name = name; this.visits = 0; this.active = false;
     this.role = 'walker'; this.st = 'walk'; this.side = 1; this.dir = 1; this.laneX = 12; this.baseSpeed = 1.3;
     this.avoid = 0; this.t = 0; this.alpha = 1; this.done = false; this.stopZ = 0; this.fall = null; this.mode = null;
-    this.Tg = 5; this.Th = 3.5; this.Tc = 6; this.c = 0; this.entryDir = 1;
+    this.Tg = 5; this.Th = 3.5; this.Tc = 6; this.Tcl = 12; this.Tpr = 5; this.c = 0; this.entryDir = 1; this.slipT = 0; this.clamb = false; this.debut = null; this.weakRef = null;
     this.gear = null; this.prop = null; this.helper = null; this.shoes = null;
   }
   begin(role, side, dir, z) {
@@ -3126,6 +3319,7 @@ class Person extends Actor {
     this.tg = false; this.setM = null; this.hx0 = null; this.suit = false; this.zg = false; this.det = null; this.unpin();
     this.tried = false; this.tier = 0; this.out = false; this.gear0 = null; this.rush = false; this.cutZ = null; this.senseMiss = false; this.kicked = false; this.bn = 0; this.bt = 0; this.hopT = rand(0, 1); this.sub = 0; this.fxT = 0;
     this.rz = null; this.car = null; this.cdir = 1; this.plan = null; this.tower = null; this.exitVia = null; this.defer = 0; this.zoff = 0; this.rig.setBare(false);
+    this.clamb = false; this.debut = null; this.weakRef = null; this.slipT = 0;
     const cx = side * 12.4;
     this.laneX = cx + (dir > 0 ? -0.4 : 0.4) + rand(-0.26, 0.26);
     this.x = this.laneX; this.y = BR.CURB; this.yaw = dir > 0 ? 0 : PI;
@@ -3162,7 +3356,7 @@ class Person extends Actor {
   // 일이 벌어지는 중
   critical() {
     if (this.role !== 'risk') return false; const s = this.st;
-    return s === 'climb' || s === 'tover' || s === 'hang' || s === 'edge' || s === 'rstep' || s === 'rwait' || s === 'gset' || s === 'gbounce' || s === 'gcharge' || s === 'glift' || s === 'gcut' || s === 'gover';
+    return s === 'climb' || s === 'tover' || s === 'hang' || s === 'edge' || s === 'rstep' || s === 'rwait' || s === 'gset' || s === 'gbounce' || s === 'gcharge' || s === 'glift' || s === 'gcut' || s === 'gover' || s === 'fclimb' || s === 'gpry';
   }
   urgent() { return this.active && this.role === 'risk' && (this.st === 'hold' || this.st === 'rturn' || this.st === 'rgaze' || this.critical()); }
   remain() { // 이대로 두면 몇 초 남았는지
@@ -3181,6 +3375,8 @@ class Person extends Actor {
       case 'gcharge': { let r = -this.bt; for (let i = this.bn; i < HOP_H.length; i++) r += airT(HOP_H[i]); return Math.max(0, r) + (this.sub ? 0 : 1.5); }
       case 'glift': return this.sub ? (1 - this.c) * 7.5 : 8.5;
       case 'gcut': return (1 - this.c) * 10.5 + this.Tc;
+      case 'fclimb': return (1 - this.c) * this.Tcl + 2.6;
+      case 'gpry': return (1 - this.c) * this.Tpr + this.Tc + 2.3;
     }
     return 0;
   }
@@ -3365,6 +3561,7 @@ class Person extends Actor {
         if (this.dir * (this.z - this.stopZ) >= 0) {
           this.tier = Zone.has(side, this.stopZ) ? Zone.tierAt(side, this.stopZ) : 0;
           this.path = Director.pathFor(this); this.t = 0;
+          if (this.path === 'fence' && !this.gear && !this.supportCall && !this.clamb) this.clamb = chance(Director.clambShare(this.rush));   // 맨손으로라도 기어오를 사람
           this.st = this.path === 'road' ? 'rturn' : 'gaze';
           if (this.path === 'road') { this.rz = Director.curbZ(side, this.z); Alerts.raise(this); }   // 차도 쪽으로 돌아서는 순간부터 알려진다
         }
@@ -3377,6 +3574,7 @@ class Person extends Actor {
         rig.rate = 7;
         if (this.t > this.Tg * (this.path === 'fence' && this.gear ? 0.6 : 1)) {
           if (this.path === 'fence') this.fenceStart();
+          else if (this.path === 'pry') { this.st = 'fapproach'; this.t = 0; }          // 허술한 곳 앞으로 다가선다
           else { if (this.gear) this.clearGear(); this.st = 'approach'; this.t = 0; }   // 낮은 난간 앞에서는 장비가 필요 없다
         }
         break;
@@ -3388,6 +3586,7 @@ class Person extends Actor {
         if (!ok) break;
         if (this.st === 'approach') { this.st = 'hold'; this.t = 0; Alerts.raise(this); break; }
         if (this.gear === 'cutter' && this.prop) this.startAct('gcut');
+        else if (this.path === 'pry' && this.weakRef) this.startAct('gpry');
         else { this.st = 'fhold'; this.t = 0; }
         break;
       }
@@ -3461,6 +3660,7 @@ class Person extends Actor {
         poseFenceHold(rig.t, time, this.seed); rig.rate = 6;
         this.gripWire(smooth(this.t / 0.45));
         if ((this.tier === 2 || this.tier === 3) && !this.suit) { if (this.t > 0.4) this.zap(true, true); }   // 전기 난간을 맨손으로 잡았다: 잡는 순간 감전된다
+        else if (this.clamb && this.t > Math.min(2.2, this.Tf * 0.4)) this.startAct('fclimb');                // 올려다보다가 맨손으로 기어오른다
         else if (this.t > this.Tf) this.turnBack();
         break;
       }
@@ -3569,6 +3769,59 @@ class Person extends Actor {
           Props.placeFlap(side, hole.z); this.z = hole.z;
           const d = this.distP(); if (d < 50) Sfx.flop();
           if (this.prop) { Props.drop(this.prop, this.x - side * 0.6, this.z + 0.7, rand(0, TAU)); this.prop = null; }
+          this.st = 'climb'; this.t = 0; this.c = 0; this.tried = true;
+        }
+        break;
+      }
+      case 'fclimb': { // 맨손으로 높은 난간을 기어오른다: 철망을 번갈아 움켜쥐고 발끝을 끼워 넣으며 올라간다. 힘이 빠지면 미끄러졌다가 다시 붙는다.
+        this.speed = 0; this.yaw = dampAng(this.yaw, RAIL_YAW(side), 8, dt);
+        const h = this.look.h;
+        if (this.slipT > 0) { this.slipT -= dt; this.c = Math.max(0, this.c - dt * 0.2); }
+        else {
+          const push = 0.45 + 0.55 * Math.max(0, Math.sin(this.t * 2.6 + this.seed));   // 힘을 쓸 때와 숨 고를 때
+          this.c = clamp(this.c + dt / this.Tcl * push * 1.6, 0, 1);
+          if (this.c > 0.12 && this.c < 0.86 && chance(dt * 0.22)) { this.slipT = rand(0.26, 0.36); Sfx.slip(this.distP()); }
+        }
+        const c = this.c;
+        this.lift = smooth(c / 0.92);
+        this.x = side * lerp(BR.WALK, BR.RAILX - 0.36, smooth(c / 0.1));
+        poseClimbHigh(rig.t, c, this.slipT > 0 ? this.t * 0.3 : this.t); rig.rate = 12;
+        if (this.slipT > 0) { poseFlail(rig.t, time, 0.3); rig.rate = 18; }
+        { // 두 손은 철망을 번갈아 잡고, 꼭대기에 다다르면 안으로 꺾인 끝의 철선을 잡는다. 발끝은 철망 사이에 끼운다.
+          const g = 0.19 * h, hx = side * (BR.RAILX - 0.012), sw = Math.sin(this.t * 2.6 + this.seed), top = BR.CURB + 2.12;
+          const reach = Math.min(top, BR.CURB + this.lift + 1.42 * h);
+          const k = smooth((c - 0.8) / 0.2), tx = side * (BR.RAILX - FENCE_TIP[0]), ty = BR.CURB + FENCE_TIP[1];
+          this.pin(0, null, lerp(hx, tx, k), lerp(Math.min(top, reach + 0.12 * sw), ty, k), this.z - side * g);
+          this.pin(1, null, lerp(hx, tx, k), lerp(Math.min(top, reach - 0.12 * sw), ty, k), this.z + side * g);
+          if (c > 0.04) {
+            const fy = BR.CURB + this.lift + 0.06 * h, fx = side * (BR.RAILX - 0.07);
+            this.pin(2, null, fx, fy + 0.1 * Math.max(0, sw), this.z - side * 0.1 * h); this.pin(3, null, fx, fy + 0.1 * Math.max(0, -sw), this.z + side * 0.1 * h);
+          }
+        }
+        this.fxT -= dt; if (this.fxT <= 0) { this.fxT = rand(0.32, 0.55); const d = this.distP(); if (d < 40) Sfx.rattle(d); }
+        if (this.tier >= 4 && c > 0.7) { this.bendFence(); this.bonk(); break; }   // 덮개 천장에 머리가 닿는다
+        if (c >= 1) { this.bendFence(); this.topOut(true); }
+        break;
+      }
+      case 'gpry': { // 허술한 곳: 벌어진 철망을 두 손으로 잡고 홱홱 잡아당겨 사람이 빠져나갈 만큼 벌린다
+        this.speed = 0; this.yaw = dampAng(this.yaw, RAIL_YAW(side), 6, dt);
+        const w = this.weakRef;
+        if (!w || Org.weak.indexOf(w) < 0) { // 그새 보수됐거나 다른 사람이 먼저 뜯었다
+          if (Zone.holeNear(side, this.z)) { this.st = 'climb'; this.t = 0; this.c = 0; this.tried = true; }
+          else { this.st = 'fhold'; this.t = 0; }
+          break;
+        }
+        this.z = damp(this.z, w.z, 2.4, dt);
+        this.c = clamp(this.t / this.Tpr, 0, 1);
+        posePry(rig.t, time, this.seed); rig.rate = 14;
+        { const g = 0.17 * this.look.h, y = Math.max(0, Math.sin(time * 7.5 + this.seed)), hx = side * (BR.RAILX - 0.03 - 0.07 * y), hy = BR.CURB + 1.48;
+          this.pin(0, null, hx, hy, this.z - side * g); this.pin(1, null, hx, hy - 0.06, this.z + side * g); }
+        if ((this.tier === 2 || this.tier === 3) && !this.suit && this.t > 0.4) { this.zap(true, true); break; }   // 전기가 흐르는 철망을 맨손으로 잡았다
+        this.fxT -= dt; if (this.fxT <= 0) { this.fxT = rand(0.28, 0.42); const d = this.distP(); if (d < 45) Sfx.creak(d); }
+        if (this.c >= 1) {
+          const hole = Build.breakWeak(w); this.weakRef = null;
+          if (hole) { Props.placeFlap(side, hole.z); this.z = hole.z; }
+          Sfx.pop(this.distP());
           this.st = 'climb'; this.t = 0; this.c = 0; this.tried = true;
         }
         break;
@@ -3822,7 +4075,10 @@ class Person extends Actor {
     Aftermath.start(this, 'road');
     Rescue.call(this, c);
   }
+  // 철망을 흔들며 꽤 올라갔던 자리는 휘어서 허술해지기도 한다
+  bendFence() { if (this.st === 'fclimb' && this.c > 0.3 && chance(0.2) && Build.bendAt(this.side, this.z)) Sfx.creak(this.distP()); }
   knock(fx, fz, v, supine, yaw) {
+    this.bendFence();
     this.wasRisk = this.role === 'risk'; this.st = 'down'; this.t = 0; this.fall = { fx, fz, v, supine, yaw }; this.out = false; this.car = null;
     if (this.tower) Lifts.forget(this);
     this.clearGear();
@@ -3927,7 +4183,7 @@ const People = {
     // 위험한 순간에는 근처 행인이 멈춰 서서 본다
     for (const a of L) {
       const road = a.st === 'hit' || a.st === 'rstep' || a.st === 'rwait';
-      if (!(a.critical() || road) || (a.st === 'climb' && a.c < 0.1) || (a.st === 'gset' && a.t < 2) || (a.st === 'edge' && a.c < 0.6)) continue;
+      if (!(a.critical() || road) || (a.st === 'climb' && a.c < 0.1) || (a.st === 'fclimb' && a.c < 0.12) || (a.st === 'gset' && a.t < 2) || (a.st === 'edge' && a.c < 0.6)) continue;
       const max = road ? 4 : 3;
       let n = 0; for (const b of L) if (b.st === 'watch' && b.watch === a) n++;
       if (n >= max) continue;
@@ -3975,10 +4231,14 @@ const Director = {
   buildPlan() {
     const out = [], used = [], S = G.SHIFT;
     const n = 3 + Math.min(2, Org.stage) + Math.min(4, Math.floor(Math.max(0, Org.adapt - 1) * 1.5));   // 적응이 깊어지면 더 많이 몰려온다
-    const waves = G.day === 1 ? [{ at: 80, n: 4 }, { at: 138, n: 5 }]
+    // 첫날: 처음 몰려오는 셋은 한쪽 끝에 모인다 (뛰어가면 막을 수 있다). 두 번째는 다섯이 양쪽 끝으로 갈린다.
+    const waves = G.day === 1 ? [{ at: 80, n: 3, end: chance(0.5) ? 1 : -1 }, { at: 138, n: 5 }]
       : [{ at: 44 + rand(-5, 5), n }, { at: 94 + rand(-7, 7), n }, { at: 144 + rand(-5, 5), n: n + 1 }];
     this.waveAts = waves.map((w) => w.at);
-    for (const w of waves) for (let k = 0; k < w.n; k++) out.push(this.makeEntry(w.at + rand(-1.2, 1.2), 'wave', used));
+    for (const w of waves) for (let k = 0; k < w.n; k++) out.push(this.makeEntry(w.at + rand(-1.2, 1.2), 'wave', used, null, w.end));
+    // 새 수법: 하루에 하나씩. 처음 쓰는 사람은 주인공이 하루를 시작하는 자리 앞(또는 사무실 창 앞)으로 걸어온다.
+    const nx = this.nextAdapt();
+    if (nx) { const e = this.makeEntry(Org.stage >= 2 ? rand(36, 44) : rand(24, 30), 'debut', used, null, 0, nx); if (e) out.push(e); }
     const g0 = Math.max(9, 20 - 1.5 * (G.day - 1)) / Math.pow(Org.inflow(), 0.7) / (1 + 0.25 * Math.max(0, Org.adapt - 1));
     let t = G.day === 1 ? 9 : 18, first = G.day === 1;
     while (t < S - 6) {
@@ -3988,7 +4248,7 @@ const Director = {
       first = false;
       t += Math.max(2.5, lerp(g0, g0 * 0.7, t / S) + rand(-3, 3));
     }
-    if (Org.roof.every(Boolean) && Org.cover.panels < 6) {
+    if (Org.roof.every(Boolean) && Org.cover.panels < Cover.all) {
       out.push(this.makeEntry(rand(34, 50), 'support', used));
     }
     for (const r of this.returns) { const e = this.returnEntry(r, 0, used); if (e) out.push(e); }
@@ -4002,24 +4262,34 @@ const Director = {
     r.planned = true;
     return this.makeEntry(at, 'return', used, r.p);
   },
-  // at: 설 자리에 다다르는 때 (근무 시작부터 초)
-  makeEntry(at, kind, used, person) {
+  // at: 설 자리에 다다르는 때 (근무 시작부터 초) · end: 몰려올 때 한쪽 끝으로만 (1 북 · −1 남) · adapt: 처음 보여 줄 수법
+  makeEntry(at, kind, used, person, end, adapt) {
     const z0 = Zone.z0(), z1 = Zone.z1(), sides = Zone.hasSide(1) ? [1, -1] : [1];
-    const e = { at, kind, side: 1, dir: 1, stop: 0, gear: null, suit: false, outside: kind === 'outside', person: person || null, p: null };
+    const e = { at, kind, side: 1, dir: 1, stop: 0, gear: null, suit: false, clamb: false, outside: kind === 'outside', person: person || null, p: null };
     if (kind === 'first') { // 첫날 첫 사람은 눈앞에서: 주인공이 선 자리 앞쪽으로 마주 걸어온다
       e.dir = -1; e.stop = clamp(START_Z + 16, z0 + 3, z1 - 3);
+    } else if (kind === 'debut') {
+      e.adapt = adapt;
+      if (adapt === 'clamb') e.clamb = true; else if (adapt === 'suit') { e.gear = 'tramp'; e.suit = true; } else e.gear = adapt;
+      const spot = this.debutSpot(e); if (!spot) return null;
+      e.side = spot.side; e.stop = spot.z; e.dir = -1;                    // 앞(북쪽)에서 마주 걸어온다
     } else if (kind === 'support') {
       const [s, g] = pick(Zone.cells().filter(([s, g]) => !Cover.sealed(s, g)));
-      e.side = s === 0 ? 1 : -1; e.stop = rand(SEG[g][0] + 12, SEG[g][1] - 12);
+      e.side = s === 0 ? 1 : -1; e.stop = rand(SEG[g][0] + 6, SEG[g][1] - 6);
       e.dir = e.stop < 0 ? 1 : -1;
+    } else if (e.outside && !Zone.hasSide(1) && chance(0.75)) { // 길 건너 서측 보도: 관할 밖이라 건너갈 수 없다 (주인공이 있는 데서 보인다)
+      e.side = -1;
+      const span = Org.stage === 0 ? 40 : 82;
+      e.stop = rand(-span, span);
+      e.dir = chance(0.12 + 0.76 * (LIFT_Z - e.stop) / (2 * LIFT_Z)) ? 1 : -1;
     } else if (e.outside) { // 관할 표지판 너머 6~24m (승강기 문 앞은 피한다)
       const end = chance(0.5) ? 1 : -1;
       e.side = pick(sides); e.dir = chance(0.7) ? -end : end;
       for (let k = 0; k < 10; k++) { e.stop = (end > 0 ? z1 : z0) + end * rand(6, 24); if (Math.abs(Math.abs(e.stop) - LIFT_Z) > 3.4) break; }
     } else {
       const fenced = Zone.maxTier() > 0;
-      if (fenced && !person && chance(kind === 'wave' ? this.waveGear() : this.soloGear())) { const k = this.pickGear(); e.gear = k.gear; e.suit = k.suit; }
-      this.pickStop(e, used, kind === 'wave');
+      if (fenced && !person && chance(kind === 'wave' ? this.waveGear() : this.soloGear())) { const k = this.pickGear(); if (k) { e.gear = k.gear; e.suit = k.suit; } }
+      this.pickStop(e, used, kind === 'wave', end);
       if (e.gear && !Zone.tierAt(e.side, e.stop)) { e.gear = null; e.suit = false; }   // 난간 없는 자리에는 맨몸으로 간다
       // 어느 쪽에서 걸어 들어올지: 가까운 승강기 쪽이 조금 더 많다
       const dS = e.stop + LIFT_Z, dN = LIFT_Z - e.stop;
@@ -4035,14 +4305,15 @@ const Director = {
     return e;
   },
   // 설 자리 고르기: 난간 없는 구간으로 몰리고, 장비가 통하는 난간을 찾아간다. 같은 무렵에 오는 사람과는 떨어뜨린다.
-  pickStop(e, used, wave) {
+  pickStop(e, used, wave, end) {
     const z0 = Zone.z0() + 4, z1 = Zone.z1() - 4, sides = Zone.hasSide(1) ? [1, -1] : [1];
     let gaps = false, anyF = false; for (const [s, g] of Zone.cells()) { if (Org.fence[s][g]) anyF = true; else gaps = true; }
     gaps = gaps && anyF;
     const sep = wave ? 4 : 7;
     let best = null, bw = -1;
     for (let k = 0; k < 28; k++) {
-      const side = pick(sides), z = wave ? (chance(0.5) ? z0 + rand(-1, 9) : z1 - rand(-1, 9)) : rand(z0, z1), T = Zone.tierAt(side, z);   // 몰려올 때는 관할 양 끝으로 갈린다 (한 사람이 다 막을 수 없게)
+      const atN = end ? end > 0 : chance(0.5);
+      const side = pick(sides), z = wave ? (atN ? z1 - rand(-1, 9) : z0 + rand(-1, 9)) : rand(z0, z1), T = Zone.tierAt(side, z);   // 몰려올 때는 관할 양 끝으로 갈린다 (한 사람이 다 막을 수 없게)
       let w = 0.5 + Math.random();
       if (e.gear) w *= !T ? 0.3 : (gearWorks(T, e.gear, e.suit) ? 3 + 6 * Math.min(1, Org.adapt) : 1.3);
       else if (gaps && !T) w *= 5;
@@ -4073,12 +4344,44 @@ const Director = {
   soloGear() { return clamp(0.25 + 0.45 * Math.min(1, Org.adapt) + 0.08 * Math.max(0, Org.adapt - 1), 0, 0.85); },
   // 준비해 오는 것. 안전 난간뿐이면 뛰어넘을 기구만 가져온다. 전기 난간을 세우면 다음 날부터 절연복을 같이 입고 오는 사람이 늘고 절단기가 나온다.
   // 가시 철조망을 세우면 날이 갈수록 절단기가 는다. 절연복만 입고는 넘을 수 없으므로 절연복은 늘 뛰어넘는 기구와 함께다.
+  // 아직 아무도 안 쓴 수법은 고르지 않는다 (처음 쓰는 사람이 먼저 보여 준다). 고를 게 없으면 null.
   pickGear() {
     const T = Zone.maxTier(), ea = Org.elecAge, wa = Org.wireAge;
-    const cut = T >= 3 ? Math.min(4.5, 1.5 + 1.5 * wa) : (T === 2 && ea >= 1 ? 1 : 0);
-    const gear = T >= 3 ? wpick([['tramp', 2.2], ['pogo', 1.8], ['carry', 1.5], ['cutter', cut]]) : wpick([['tramp', 4], ['pogo', 3], ['carry', 2], ['cutter', cut]]);
-    const suit = gear !== 'cutter' && T >= 2 && chance(Math.min(T >= 3 ? 0.6 : 0.55, 0.28 * ea));
+    const cut = !Org.has('cutter') ? 0 : T >= 3 ? Math.min(4.5, 1.5 + 1.5 * wa) : (T === 2 && ea >= 1 ? 1 : 0);
+    const pairs = (T >= 3 ? [['tramp', 2.2], ['pogo', 1.8], ['carry', 1.5], ['cutter', cut]] : [['tramp', 4], ['pogo', 3], ['carry', 2], ['cutter', cut]])
+      .filter(([k, w]) => w > 0 && (k === 'cutter' || Org.has(k)));
+    if (!pairs.length) return null;
+    const gear = wpick(pairs);
+    const suit = Org.has('suit') && gear !== 'cutter' && T >= 2 && chance(Math.min(T >= 3 ? 0.6 : 0.55, 0.28 * ea));
     return { gear, suit };
+  },
+  // 맨손으로 높은 난간을 기어오르는 사람의 비율 (장비 없이 난간 앞에 선 사람 가운데)
+  clambShare(rush) { return Org.has('clamb') ? clamp(0.2 + 0.25 * Org.adapt, 0, 0.45) * (rush ? 0.35 : 1) : 0; },   // 몰려온 사람들은 덜 기어오른다
+  // 오늘 처음 보여 줄 수법: 순서대로, 지금 난간에 쓸 수 있는 것만
+  adaptReady(k) {
+    const T = Zone.maxTier();
+    if (k === 'suit') return T >= 2 && Org.elecAge >= 1;
+    if (k === 'cutter') return (T >= 2 && Org.elecAge >= 1) || T >= 3;
+    return T >= 1;
+  },
+  nextAdapt() { for (const k of ADAPT_ORDER) { if (Org.has(k)) continue; return this.adaptReady(k) ? k : null; } return null; },
+  // 처음 쓰는 사람이 설 자리. 선임까지는 주인공이 하루를 시작하는 자리 앞(다리 위).
+  // 수석부터는 하루를 책상에서 시작하므로, 책상에 앉았을 때 창밖으로 보이는 보도 (결재 판에 가리지 않는 곳, PC·휴대폰 공통). 그 수법이 통하는 난간이어야 한다.
+  debutSpot(e) {
+    const view = DEBUT_VIEW[Org.stage], want = view ? view.want : START_Z + 13;
+    let best = null, bd = 1e9;
+    for (const sd of [1, -1]) {
+      if (!Zone.hasSide(sideIx(sd))) continue;
+      const win = view ? (sd > 0 ? view.e : view.w) || [1e9, -1e9] : null;
+      for (let z = Zone.z0() + 4; z <= Zone.z1() - 4; z += 1) {
+        const T = Zone.tierAt(sd, z); if (!T) continue;
+        if (e.clamb ? T !== 1 : !gearWorks(T, e.gear, e.suit)) continue;   // 맨손 기어오르기는 안전 난간에서 보여 준다
+        if (sd > 0 && Math.abs(z - OFFICE_GATE.z) < 3) continue;
+        const d = Math.abs(z - want) + (sd < 0 ? 60 : 0) + (win && (z < win[0] || z > win[1]) ? 200 : 0);
+        if (d < bd) { bd = d; best = { side: sd, z }; }
+      }
+    }
+    return best;
   },
   gearCount() { let n = 0; for (const p of People.list) if (p.gear) n++; return n; },
   populate() {
@@ -4115,13 +4418,16 @@ const Director = {
   timings(p) {
     const k = Math.max(0.75, 1.37 - 0.12 * G.day);
     p.Tg = rand(4.2, 5.6) * k; p.Th = rand(3.2, 4.2) * k; p.Tc = rand(5.6, 6.6) * k; p.Tf = rand(4.5, 6.5); p.Te = rand(5.0, 6.5) * k;
+    p.Tcl = rand(14, 18) * k;                                            // 맨손으로 높은 난간 기어오르기 (미끄러지는 시간은 따로)
+    p.Tpr = rand(4.5, 6) * k;                                            // 허술한 곳의 철망을 벌리기
   },
-  convert(p, stopZ) { p.role = 'risk'; p.stopZ = stopZ; p.done = false; p.pauseZ = null; p.tried = false; p.rush = false; p.defer = 0; p.exitVia = null; p.senseMiss = chance(0.2); this.timings(p); },
+  convert(p, stopZ) { p.role = 'risk'; p.stopZ = stopZ; p.done = false; p.pauseZ = null; p.tried = false; p.rush = false; p.defer = 0; p.exitVia = null; p.senseMiss = chance(0.2); p.clamb = false; p.debut = null; p.weakRef = null; this.timings(p); },
   // 멈춘 자리의 시설에 따라 어디로 향할지: 난간(rail) / 높은 난간(fence) / 차도(road)
   pathFor(p) {
     if (p.outside || !p.tier) return 'rail';
     if (Zone.holeNear(p.side, p.stopZ)) return 'rail';                 // 잘린 자리는 그냥 넘어간다
     if (p.gear) return 'fence';
+    const w = Zone.weakNear(p.side, p.stopZ); if (w) { p.weakRef = w; return 'pry'; }   // 허술한 곳은 철망을 벌리고 넘어간다
     if (!p.rush && !Org.roadFence[sideIx(p.side)] && chance(this.roadShare())) return 'road';   // 몰려온 사람들은 차도로 가지 않는다 (혼자 온 사람만)
     return 'fence';
   },
@@ -4184,9 +4490,13 @@ const Director = {
       p.plan = null;
       if (e.outside && People.list.some((q) => q.outside && q.role === 'risk')) { p.pickExit(); continue; }   // 관할 밖은 한 번에 한 명
       let stop = e.stop;
-      if (!e.outside && !p.gear && e.kind !== 'support') { // 잘린 난간이 있으면 그리로 간다
+      if (!e.outside && !p.gear && e.kind !== 'support' && e.kind !== 'debut') { // 잘린 난간이 있으면 그리로 간다
         const hs = Zone.holesIn(sideIx(p.side), segOf(stop));
         if (hs.length && chance(0.75)) { const h = pick(hs), ahead = p.dir * (h.z - p.z); if (ahead > 4 && ahead < 60) stop = h.z; }
+        if (stop === e.stop) { // 앞쪽 60m 안에 허술한 곳이 있으면 그리로 간다 (소문이 난다)
+          const s = sideIx(p.side), ws = Org.weak.filter((w) => w.s === s && Zone.has(p.side, w.z) && p.dir * (w.z - p.z) > 6 && p.dir * (w.z - p.z) < 60);
+          if (ws.length && chance(0.6)) stop = pick(ws).z;
+        }
       }
       if (stop === e.stop) stop = Props.clearZ(p.side, stop);                          // 이미 놓인 트램펄린 자리는 비켜 선다
       this.convert(p, stop);
@@ -4197,6 +4507,11 @@ const Director = {
       if (e.outside) p.outside = true;
       if (e.kind === 'wave') { p.rush = true; p.Tg *= 0.5; }
       if (e.kind === 'first') { p.Tg += 1.5; p.Th += 1; p.Tc += 1.5; p.senseMiss = false; }
+      if (e.clamb) p.clamb = true;
+      if (e.kind === 'debut') { // 처음 보여 주는 수법: 넉넉히 보여 주고, 내일부터 다른 사람들도 쓴다
+        p.debut = e.adapt; p.Tg += 1.5; p.Th += 1; p.Tc += 1.5; p.Tcl += 2; p.senseMiss = false;
+        if (!Org.has(e.adapt)) Org.unlock.push(e.adapt);
+      }
       if (e.person) { Org.life.returns++; const i = this.returns.findIndex((r) => r.p === p); if (i >= 0) this.returns.splice(i, 1); p.keep = p === this.regular; }
     }
   },
@@ -4213,7 +4528,7 @@ const Director = {
   // 근무가 끝날 때: 하던 일을 그만두게 한다. all 이면 이미 난간을 넘은 사람은 발생으로 처리하고 보고까지 마친다.
   endShiftCleanup(all) {
     const idle = { walk: 1, slow: 1, gaze: 1, rturn: 1, rgaze: 1, fapproach: 1, fhold: 1, giveup: 1, dazed: 1 };
-    const busy = { approach: 1, hold: 1, climb: 1, edge: 1, rstep: 1, rwait: 1, gset: 1, gbounce: 1, gcharge: 1, glift: 1, gcut: 1 };
+    const busy = { approach: 1, hold: 1, climb: 1, edge: 1, rstep: 1, rwait: 1, gset: 1, gbounce: 1, gcharge: 1, glift: 1, gcut: 1, fclimb: 1, gpry: 1 };
     const late = { tover: 1, gover: 1, hang: 1, drop: 1 };
     for (const p of People.list.slice()) {
       p.plan = null;
@@ -5117,7 +5432,7 @@ const Staff = {
     for (const p of People.list) {
       if (p.side !== o.side || p.alpha < 0.9 || !p.active || p.mode) continue;
       const st = p.st;
-      if (!(p.gear || st === 'gaze' || st === 'fhold' || st === 'fapproach' || st === 'giveup' && p.t < 4 || st === 'dazed' || st === 'zap' || st === 'thrown' || st === 'snag' || st === 'atRail' || st === 'peer' || st === 'rgaze' || st === 'hang' || st === 'gover')) continue;
+      if (!(p.gear || st === 'gaze' || st === 'fhold' || st === 'fapproach' || st === 'giveup' && p.t < 4 || st === 'dazed' || st === 'zap' || st === 'thrown' || st === 'snag' || st === 'atRail' || st === 'peer' || st === 'rgaze' || st === 'hang' || st === 'gover' || st === 'fclimb' || st === 'gpry')) continue;
       const d = Math.hypot(p.x - o.x, p.z - o.z); if (d < bd) { bd = d; best = p; }
     }
     return best;
@@ -6293,6 +6608,7 @@ const UI = {
       if (d.hidden) d.hidden = false;
     };
     if (Org.cctv[0] || Org.cctv[1]) for (const p of People.list) { if (n > 9) break; if (!Org.cctv[sideIx(p.side)] || p.alpha < 1 || p.urgent() || !offenseOf(p)) continue; put(p.x, p.z, 'cc'); }
+    for (const w of Org.weak) put((w.s === 0 ? 1 : -1) * 13.3, w.z, 'wk');                                        // 허술한 곳
     for (const o of Staff.list) if (o.st !== 'wait') put(o.x, o.z, 'st');
     { const b = Player.board; if (Org.kick && b && (b.st === 'park' || b.st === 'down' || b.st === 'coast')) put(b.x, b.z, 'kb'); }       // 세워 둔(굴러간) 킥보드
     const cur = Alerts.current();
@@ -6418,11 +6734,12 @@ const UI = {
     if (st.repair) add('난간 보수비', st.repairN + '곳', neg(st.repair), 'neg');
     if (st.expired) add('미결재 반려', st.expired + '건', `<em>${won(st.expiredAmt)} 징수 불가</em>`, 'warnrow');
     if (st.unfined) add('미발부', '', st.unfined + '건');
+    if (st.weakAll) add('난간 점검', st.weakNew ? `새로 ${st.weakNew}곳` : '', `허술한 곳 ${st.weakAll}곳`, st.weakNew ? 'warnrow' : '');
     rows.push(`<tr class="total"><th>오늘 수지</th><td class="${st.net < 0 ? 'neg' : ''}">${st.net < 0 ? neg(-st.net) : won(st.net)}</td></tr>`);
     rows.push(`<tr class="total2"><th>예산 잔액</th><td class="${Org.cash < 0 ? 'neg' : ''}">${Org.cash < 0 ? neg(-Org.cash) : won(Org.cash)}</td></tr>`);
     rows.push(`<tr class="total"><th>관할 내 발생</th><td class="${st.occur ? 'neg' : ''}">${st.occur}건</td></tr>`);
     rows.push(`<tr class="total2"><th>무사고</th><td class="${Org.streak ? '' : 'neg'}">${Org.streak}일${Org.streak > 1 ? ' 연속' : ''}</td></tr>`);
-    if (Org.cover.ordered) add(Org.cover.panels === 6 ? '보강 공사 준공' : '보강 공사', `${Org.cover.panels}/6구간`, `무사고 ${Org.cover.safe}/${Cover.target}일`);
+    if (Org.cover.ordered) add(Org.cover.panels >= Cover.all ? '보강 공사 준공' : '보강 공사', `${Org.cover.panels}/${Cover.all}칸`, `무사고 ${Org.cover.safe}/${Cover.target}일`);
     $('mRows').innerHTML = rows.join('');
     $('mDay').textContent = `제 ${G.day} 일 · ${st.rank0 || Org.name()} · ${st.zone0 || Zone.name()}`;
     $('btnNext').textContent = '확인';
@@ -6442,7 +6759,8 @@ const UI = {
     $('prRank').textContent = st === 3 ? '교장(橋長)' : RANK[st]; $('prJosa').textContent = st === 3 ? '으로' : '로';
     $('prWhy').textContent = `무사고 ${need}일 연속`;
     $('prZone').textContent = Zone.name();
-    $('prBudget').textContent = `하루 ${won(Org.baseBudget())}`;
+    $('prPlace').textContent = RANK_PLACE[st];
+    $('prBudget').textContent = `하루 ${won(Org.baseBudget())}` + (MONEY.grant[st] ? ` · 정비비 ${won(MONEY.grant[st])}` : '');
     $('prPerm').textContent = RANK_PERM[st];
     $('prNextRow').hidden = st >= 3;
     if (st < 3) $('prNext').textContent = `${RANK[st + 1]} · 무사고 ${RANK_NEED[st]}일 연속`;
@@ -6544,6 +6862,19 @@ const Desk = {
     if (why) return `<button type="button" class="buy" disabled ${data}>${label ? `<i>${label}</i>` : ''}<b>${why === '예산 부족' ? won(price) : why}</b></button>`;
     return `<button type="button" class="buy${armed ? ' armed' : ''}" ${data}>${label ? `<i>${label}</i>` : ''}<b>${armed ? '한 번 더 눌러 결정' : won(price)}</b></button>`;
   },
+  // 난간 한 칸: 좁은 칸에 들어가게 짧게 쓴다 (값은 위 설명에 있다)
+  cell(it, s, g) {
+    const key = `${it.id}:${s}:${g}`, why = Shop.why(it, s, g);
+    if (why === '설치됨') {
+      const sealed = Cover.sealed(s, g), weak = !sealed && Zone.weakIn(s, g).length > 0;
+      return `<span class="done cell${weak ? ' weak' : ''}">${sealed ? '보강됨' : weak ? '허술' : '설치됨'}</span>`;
+    }
+    if (why === '관할 밖') return '<span class="cell off">밖</span>';
+    const data = `data-act="buy" data-id="${it.id}" data-key="${key}" data-a="${s}" data-b="${g}"`;
+    const short = { '예산 부족': '부족', '공사 마감': '마감', '퇴근 후': '퇴근 후' };
+    if (why) return `<button type="button" class="buy cell" disabled ${data}><b>${short[why] || why}</b></button>`;
+    return `<button type="button" class="buy cell${this.armed === key ? ' armed' : ''}" ${data}><b>${this.armed === key ? '확정' : '세우기'}</b></button>`;
+  },
   item(it, body) { return `<div class="item"><div class="ihead"><h4>${it.name}</h4><span>${it.spec}</span></div><p>${it.note}</p>${body}</div>`; },
   renderTab() {
     const tab = this.tab, out = [], locked = [];
@@ -6552,9 +6883,12 @@ const Desk = {
       if (it.tab !== tab) continue;
       if (it.stage && Org.stage < it.stage) { locked.push(`<div class="item locked"><div class="ihead"><h4>${it.name}</h4><span>${RANK[it.stage]}부터</span></div></div>`); continue; }
       if (it.kind === 'seg') {
-        let g = '<div class="seggrid"><span></span><span class="gh">남 구간</span><span class="gh">중앙 구간</span><span class="gh">북 구간</span>';
-        for (const s of [0, 1]) { g += `<span class="gs">${SIDE_NAME[s]}</span>`; for (let k = 0; k < 3; k++) g += this.btn(it, s, k); }
+        let g = '<div class="seggrid six"><span></span>' + SEG_NAME.map((n) => `<span class="gh">${n}</span>`).join('');
+        for (const s of [0, 1]) { g += `<span class="gs">${SIDE_NAME[s]}</span>`; for (let k = 0; k < NC; k++) g += this.cell(it, s, k); }
         out.push(this.item(it, g + '</div>'));
+      } else if (it.kind === 'repair') {
+        const n = Org.weak.length, where = Org.weak.map((w) => `${SIDE_NAME[w.s]} ${SEG_NAME[w.g]}`).join(' · ');
+        out.push(this.item(it, `${n ? `<p class="weakwhere">${where}</p>` : ''}<div class="onerow">${this.btn(it, undefined, undefined, n ? `${n}곳 보수` : '')}</div>`));
       } else if (it.kind === 'side') {
         out.push(this.item(it, `<div class="sidegrid">${this.btn(it, 0, undefined, SIDE_NAME[0])}${this.btn(it, 1, undefined, SIDE_NAME[1])}</div>`));
       } else if (it.kind === 'staff') {
@@ -6589,7 +6923,11 @@ const Desk = {
     if (!ts.some((t) => t[0] === this.tab)) this.tab = ts[0][0];
     if (this.html === null) { this._tabs = this._body = this._foot = null; this.html = ''; }
     $('dOrg').textContent = Org.name();
-    $('dSub').textContent = (this.mode === 'manage' ? `${G.day}일차 근무 마침` : `${G.day}일차 · ${UI.clock()}`) + ` · 무사고 ${G.phase === 'play' && G.stat.occur > 0 ? 0 : Org.streak}일`;
+    // 좁은 화면에서는 항목 사이에서만 줄을 바꾼다
+    const subs = [this.mode === 'manage' ? `${G.day}일차 근무 마침` : `${G.day}일차 · ${UI.clock()}`, `무사고 ${G.phase === 'play' && G.stat.occur > 0 ? 0 : Org.streak}일`];
+    if (this.mode === 'manage') subs.push(`오늘 밤 공사 ${Org.jobs}/${JOBS}건`);
+    const sub = subs.map((x, i) => `<span>${x}${i < subs.length - 1 ? ' ·' : ''}</span>`).join(' ');
+    if (this._sub !== sub) { this._sub = sub; $('dSub').innerHTML = sub; }
     const c = $('dCash'); c.textContent = (Org.cash < 0 ? '−' : '') + won(Math.abs(Org.cash)); c.classList.toggle('neg', Org.cash < 0);
     this.put('tabs', 'dTabs', ts.map(([id, name]) => `<button type="button" data-act="tab" data-tab="${id}" class="${id === this.tab ? 'on' : ''}">${name}${id === 'sign' && Org.docs.length ? `<em>${Org.docs.length}</em>` : ''}</button>`).join(''));
     const body = $('dBody'), top = body.scrollTop;
@@ -6780,7 +7118,7 @@ const Game = {
   },
   // ── 하루 ──
   startDay() {
-    G.phase = 'play'; G.shiftT = 0; G.stat = newDayStat();
+    G.phase = 'play'; G.shiftT = 0; G.stat = newDayStat(); Org.jobs = 0;
     const st = G.stat;
     st.rank0 = Org.name(); st.zone0 = Zone.name(); st.streak0 = Org.streak;
     // 어제 잘린 난간을 메우고, 바닥에 남은 것을 치운다
@@ -6792,14 +7130,16 @@ const Game = {
     Org.cash += st.budget + st.bonus;
     Rescue.reset(); Director.reset(); Staff.settle(); Alerts.clear(); Aftermath.list.length = 0; Sense.fake = null; Sense.target = null;
     UI.primaryAction = null; UI.lastCash = Org.cash; UI.showHud(true);
-    // 하루는 다리 위에서 시작한다
+    // 하루는 다리 위에서 시작한다. 수석부터는 책상에서 시작한다 (관리소 3층 · 교장실 28층).
     Player.place(); Build.setDeskView(false);
     Cam.yaw = 0; Cam.pitch = 0.27; Cam.snap();
     Input.enabled = true; Input.clearGrab(); Input.clearKick();
     try { $('stage').focus(); } catch (e) { /* 무시 */ }
+    if (Org.stage >= 2) Player.enterDesk(true);
     UI.toast('예산 교부', st.bonus ? `기본 ${won(st.budget)} · 무사고 증액 ${won(st.bonus)}` : won(st.budget));
     if (Org.cover.ordered) UI.toast('내절단 덮개 공사', Cover.status());
     if (holes) UI.toast('난간 보수', `${holes}곳 · ${won(st.repair)}`, 'warn');
+    if (Org.weak.length) UI.toast('허술한 곳', Org.weak.map((w) => `${SIDE_NAME[w.s]} ${SEG_NAME[w.g]}`).join(' · '), 'warn');
   },
   endShift() {
     Player.stopRide();
@@ -6828,8 +7168,9 @@ const Game = {
     if (Org.anyFence()) Org.adapt = Math.min(ADAPT_CAP[Org.stage], Org.adapt + (Org.stage >= 3 ? 0.15 : 0.1));
     if (Org.anyElec()) Org.elecAge++; if (Org.anyWire()) Org.wireAge++;       // 전기 난간·철조망을 겪은 날수: 다음 날부터 절연복·절단기를 준비해 온다
     Cover.finishShift(st);
+    st.weakNew = Build.inspect().length; st.weakAll = Org.weak.length;       // 퇴근 전 난간 점검
     UI.showHud(false); UI.showSummary(); Sfx.chime();
-    if (Org.cover.panels === 6 && !Org.endingRecord) {
+    if (Org.cover.panels >= Cover.all && !Org.endingRecord) {
       const rows = Array.from($('mRows').rows, row => {
         const [th, td] = row.cells;
         return [th.firstChild.textContent.trim(), th.querySelector('small')?.textContent || '', td.textContent,
@@ -6841,7 +7182,10 @@ const Game = {
       return;
     }
     // 승격: 무사고 연속 일수를 채우면 통보된다 (결산을 확인한 뒤 임명장)
-    if (Org.stage < 3 && Org.rankDays >= RANK_NEED[Org.stage]) { this.promo = RANK_NEED[Org.stage]; Org.stage++; Org.rankDays = 0; st.promoted = 1; }
+    if (Org.stage < 3 && Org.rankDays >= RANK_NEED[Org.stage]) {
+      this.promo = RANK_NEED[Org.stage]; Org.stage++; Org.rankDays = 0; st.promoted = 1;
+      const gr = MONEY.grant[Org.stage]; if (gr) { Org.cash += gr; Org.total += gr; }   // 넓어진 관할의 정비비 (한 번)
+    }
     Save.write();
   },
   openEnding() {
@@ -6917,6 +7261,7 @@ const Game = {
     Build.sync(); Staff.sync(true); Player.syncBoard(); Sfx.buy();
     if (it.grp === 'ord') UI.notice('조례 공포', `${it.name} · ${it.spec}`, '공포');
     else if (it.id === 'cover') UI.toast('내절단 덮개 공사 발주', '다음 근무부터 착공');
+    else if (it.kind === 'repair') UI.toast('난간 보수', `허술한 곳 ${Shop.lastRepair}곳`);
     else if (it.kind === 'seg') UI.toast(`${it.name} 설치`, `${SIDE_NAME[a]} ${SEG_NAME[b]} 구간`);
     else if (it.kind === 'side') UI.toast(`${it.name} 설치`, `${SIDE_NAME[a]} 보도`);
     else if (it.kind === 'staff') UI.toast('단속요원 채용', `현재 ${Org.staff}명`);
@@ -6972,7 +7317,7 @@ const Game = {
   },
 };
 // 시험·점검용 손잡이
-window.__game = { G, Game, Player, People, Director, Cars, Cam, Input, UI, Sfx, World, FX, Org, Zone, Shop, SHOP, SHOP_BY, Desk, Staff, Alerts, Aftermath, Sense, Props, Build, Save, Rescue, Lifts, LANES, EDGE, LIFT_Z, OFF, MONEY, RANK, RANK_NEED, KICK, offenseOf, fineBase,
+window.__game = { G, Game, Player, People, Director, Cars, Cam, Input, UI, Sfx, World, FX, Org, Zone, Shop, SHOP, SHOP_BY, Desk, Staff, Alerts, Aftermath, Sense, Props, Build, Save, Rescue, Lifts, LANES, EDGE, LIFT_Z, OFF, MONEY, RANK, RANK_NEED, KICK, offenseOf, fineBase, Cover, SEG, SEG_NAME, NC, JOBS,
   sim(sec, hz = 60) { const n = Math.round(sec * hz); for (let i = 0; i < n; i++) Game.step(1 / hz); Game.renderer.render(Game.scene, Cam.cam); } };
 
 (function start() {
