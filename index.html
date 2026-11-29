@@ -4548,11 +4548,17 @@ const Director = {
 // ── 뒤처리: 손을 놓은 뒤의 정적, 내려다보는 행인, 발생 보고 ──
 const Aftermath = {
   list: [],
+  nearbyOnScreen(p) {
+    if (G.phase !== 'play' || p.distP() > 15) return false;
+    // 추락 때는 사람이 사라진 뒤에도 손을 놓은 난간 자리를 기준으로 본다.
+    const point = new T.Vector3(p.x, p.y + 1, p.z).project(Cam.cam);
+    return Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1;
+  },
   // kind 'road': 차도에서 차에 받힌 일
   start(p, kind, quiet) {
     const road = kind === 'road';
     const info = { name: p.name, side: p.side, z: p.z, x: p.x, outside: p.outside, road, p, how: (p.path || 'rail') + '/' + (p.gear0 || '-') + '/T' + p.tier };
-    if (!quiet && (road ? p.distP() < 75 : (!p.outside || p.distP() < 40))) Sfx.hush(road ? 1.3 : 2.2);
+    if (!quiet && this.nearbyOnScreen(p)) Sfx.hush(road ? 1.3 : 2.2);
     if (!road && !quiet && !Org.roof[sideIx(p.side)]) {
       // 가까이 걷던 사람들이 난간으로 와서 내려다본다: 자기가 있던 쪽에, 가까운 사람이 가까운 자리에 선다 (떨어진 자리·거기 놓인 트램펄린을 가로질러 가지 않는다)
       const near = [];
