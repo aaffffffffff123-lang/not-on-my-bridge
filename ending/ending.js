@@ -19,15 +19,19 @@ let fanfareGain;
 let frame = 0;
 let elapsed = 0;
 let lastTick = 0;
-let useAudioClock = false;
+const AUDIO_STALL_MS = 600;
+let audioProgressAt = null;
+let skipReader = false;
 let openingAnnounced = false;
 let reportAnnounced = false;
-let newsGeneration = 0;
+let readerAttempt = 0;
 
 window.openEnding = (record, silent, controls) => {
   game = controls;
   muted = silent;
   setSound();
+  // The host opens this frame on load. A slow MP3 must not delay that event.
+  reader.src = reader.dataset.src;
   const issued = new Date(record.issued);
   byId('date').textContent = issued.getFullYear() + '년 ' + (issued.getMonth() + 1) + '월 ' + issued.getDate() + '일';
   byId('report-heading').textContent = record.heading;
@@ -134,38 +138,56 @@ function setNewsFrame(t) {
 
 function tick(now) {
   if (scene !== 'news' || document.hidden) return;
-  if (useAudioClock && !reader.ended && !reader.error && !reader.paused) {
-    elapsed = Math.max(elapsed, reader.currentTime);
-  } else {
+  if (audioProgressAt !== null && (reader.ended || reader.error || reader.paused)) stopReader();
+  if (audioProgressAt === null) {
     elapsed += Math.max(0, now - lastTick) / 1000;
+  } else if (reader.currentTime > elapsed) {
+    elapsed = reader.currentTime;
+    audioProgressAt = now;
+  } else if (now - audioProgressAt >= AUDIO_STALL_MS) {
+    // Preserve brief gaps between media updates. Beyond that grace period,
+    // continue from the frozen caption and silence any late narration.
+    elapsed += (now - audioProgressAt - AUDIO_STALL_MS) / 1000;
+    skipReader = true;
+    stopReader();
   }
   lastTick = now;
   setNewsFrame(elapsed);
   if (elapsed < 9.5) frame = requestAnimationFrame(tick);
+  else stopReader();
+}
+
+function stopReader() {
+  readerAttempt++;
+  audioProgressAt = null;
+  reader.pause();
 }
 
 function playReader() {
-  const generation = newsGeneration;
+  if (skipReader || reader.error) return;
+  const attempt = ++readerAttempt;
   reader.play().then(() => {
-    if (generation !== newsGeneration || scene !== 'news' || document.hidden) return;
-    // A delayed media stream joins the caption timeline at the current sentence.
-    if (reader.currentTime + .35 < elapsed && Number.isFinite(reader.duration))
+    if (attempt !== readerAttempt || scene !== 'news' || document.hidden) return;
+    if (elapsed >= reader.duration || !closing.hidden) { stopReader(); return; }
+    // Keep a paused decoder in place unless the stream and captions diverged.
+    if (Math.abs(reader.currentTime - elapsed) > .35 && Number.isFinite(reader.duration))
       reader.currentTime = Math.min(elapsed, reader.duration);
-    useAudioClock = true;
-  }).catch(() => { if (generation === newsGeneration) useAudioClock = false; });
+    audioProgressAt = performance.now();
+  }).catch(() => { if (attempt === readerAttempt) stopReader(); });
 }
 
 byId('close').addEventListener('click', () => {
   // A double tap on the report must not dismiss the freshly revealed certificate.
   if (scene !== 'award' || performance.now() - awardOpened < 450) return;
   stopFanfare();
-  newsGeneration++;
   elapsed = 0;
-  useAudioClock = openingAnnounced = reportAnnounced = false;
+  openingAnnounced = reportAnnounced = false;
   show('news');
   broadcast.setAttribute('tabindex','-1');
   broadcast.focus({preventScroll:true});
   setNewsFrame(0);
+  if (skipReader || reader.error) reader.load();
+  skipReader = false;
   reader.currentTime = 0;
   reader.muted = muted;
   playReader();
@@ -175,9 +197,9 @@ byId('close').addEventListener('click', () => {
 
 replay.addEventListener('click', () => {
   if (scene !== 'news' || closing.hidden) return;
-  newsGeneration++;
   cancelAnimationFrame(frame);
-  reader.pause();
+  if (reader.readyState < reader.HAVE_CURRENT_DATA) skipReader = true;
+  stopReader();
   reader.currentTime = 0;
   live.textContent = '';
   setNewsFrame(0);
@@ -198,8 +220,7 @@ sound.addEventListener('click', () => {
   muted = !muted;
   setSound();
   game.sound(muted);
-  if (!muted && scene === 'news' && reader.paused && elapsed < reader.duration) {
-    reader.currentTime = elapsed;
+  if (!muted && scene === 'news' && !skipReader && reader.paused && elapsed < reader.duration) {
     playReader();
   }
 });
@@ -209,11 +230,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopFanfare();
     cancelAnimationFrame(frame);
-    reader.pause();
+    stopReader();
   } else if (scene === 'news' && elapsed < 9.5) {
     lastTick = performance.now();
-    useAudioClock = false;
-    if (!reader.ended && (!Number.isFinite(reader.duration) || elapsed < reader.duration)) playReader();
+    if (!skipReader && !reader.ended && (!Number.isFinite(reader.duration) || elapsed < reader.duration)) {
+      playReader();
+    }
     frame = requestAnimationFrame(tick);
   }
 });
