@@ -1279,6 +1279,130 @@ const Save = {
 };
 
 // ───────────────────────── 20 world: 하늘·강·다리·강변 ─────────────────────────
+// 따로 세운 표지판·현수기는 한 벌씩 흐린다. 긴 벽이나 여러 칸을 합쳐 그리는 난간은
+// 화면에서 사람과 겹치는 앞쪽 표면만 걷어 낸다. 바닥·인물·조작 판정은 별도로 유지한다.
+const SceneryFade = {
+  fixtures: [], rays: [new T.Ray(), new T.Ray()], lengths: [0, 0],
+  focus: [{ value: new T.Vector3() }, { value: new T.Vector3() }],
+  point: new T.Vector3(), hit: new T.Vector3(), box: new T.Box3(),
+  hiddenMatrix: new T.Matrix4().makeScale(0, 0, 0),
+
+  material(mat) {
+    mat.onBeforeCompile = shader => {
+      shader.uniforms.occPlayer = this.focus[0];
+      shader.uniforms.occTarget = this.focus[1];
+      shader.vertexShader = 'varying vec3 occView;\n' + shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\noccView = vec3(mvPosition.xy, -mvPosition.z);');
+      shader.fragmentShader = `
+        varying vec3 occView;
+        uniform vec3 occPlayer, occTarget;
+        float blockedView(vec3 who) {
+          if (who.z <= occView.z) return 0.0;
+          float t = occView.z / who.z;
+          // 카메라 가까이 붙은 물체와 머리부터 발까지 들어오는 여유 폭.
+          vec2 radius = mix(vec2(0.34, 0.46), vec2(0.85, 1.45), t);
+          vec2 delta = (occView.xy - who.xy * t) / radius;
+          return (1.0 - smoothstep(0.72, 1.35, dot(delta, delta)))
+            * smoothstep(0.015, 0.30, who.z - occView.z);
+        }
+      ` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+        #include <clipping_planes_fragment>
+        if (occView.z < max(occPlayer.z, occTarget.z)) {
+          float fade = max(blockedView(occPlayer), blockedView(occTarget));
+          // 같은 화면 픽셀은 모든 겹에서 함께 비워 벽·철망·보강판이 겹쳐도 뒤가 보인다.
+          float threshold = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+          if (threshold < 0.93 * fade) discard;
+        }
+      `);
+    };
+    return mat;
+  },
+
+  fixture() {
+    const f = { bounds: [], parts: [], alpha: 1, visible: true };
+    this.fixtures.push(f);
+    return f;
+  },
+  bounds(x, y, z, w, h, d) {
+    return new T.Box3(new T.Vector3(x - w/2, y - h/2, z - d/2), new T.Vector3(x + w/2, y + h/2, z + d/2));
+  },
+  part(f, mesh, index) { f.parts.push({ mesh, index }); },
+  setAlpha(f, alpha) {
+    const fading = alpha < 1;
+    for (const part of f.parts) {
+      const { mesh, index } = part;
+      if (!part.mat) {
+        part.base = mesh.material;
+        part.mat = part.base.clone();
+        part.mat.transparent = true;
+        part.mat.depthWrite = false;
+        if (index !== undefined) {
+          part.ghost = new T.Mesh(mesh.geometry, part.mat);
+          part.ghost.matrixAutoUpdate = false;
+          mesh.getMatrixAt(index, part.ghost.matrix);
+          part.ghost.matrixWorldNeedsUpdate = true;
+          mesh.add(part.ghost);
+        }
+      }
+      if (index !== undefined) {
+        if (fading !== (f.alpha < 1)) {
+          mesh.setMatrixAt(index, fading ? this.hiddenMatrix : part.ghost.matrix);
+          mesh.instanceMatrix.needsUpdate = true;
+          part.ghost.visible = fading;
+        }
+      } else {
+        mesh.material = fading ? part.mat : part.base;
+      }
+      part.mat.opacity = alpha * part.base.opacity;
+    }
+    f.alpha = alpha;
+  },
+  aim(i, actor, camera) {
+    const view = this.focus[i].value, ray = this.rays[i];
+    this.lengths[i] = 0;
+    if (!actor) { view.set(0, 0, 0); return; }
+    actor.rig.pelvis.getWorldPosition(this.point);
+    view.copy(this.point).applyMatrix4(camera.matrixWorldInverse);
+    view.z = -view.z;
+    if (view.z <= camera.near) { view.z = 0; return; }
+    ray.origin.copy(camera.position);
+    ray.direction.subVectors(this.point, ray.origin);
+    this.lengths[i] = ray.direction.length();
+    ray.direction.divideScalar(this.lengths[i]);
+  },
+  blocks(bounds, i) {
+    const ray = this.rays[i], len = this.lengths[i];
+    if (!len) return false;
+    // 넓은 판 가장자리나 가는 기둥이 어깨·머리만 덮는 경우도 포함한다.
+    const nearZ = Math.min(ray.origin.z, ray.origin.z + ray.direction.z * len);
+    const farZ = Math.max(ray.origin.z, ray.origin.z + ray.direction.z * len);
+    if (bounds.max.z < nearZ - 0.4 || bounds.min.z > farZ + 0.4) return false;
+    const dir = ray.direction;
+    this.point.set(dir.x >= 0 ? bounds.min.x : bounds.max.x, dir.y >= 0 ? bounds.min.y : bounds.max.y,
+      dir.z >= 0 ? bounds.min.z : bounds.max.z);
+    if (this.point.sub(ray.origin).dot(dir) >= len) return false;
+    this.box.copy(bounds);
+    this.box.min.x -= 0.38; this.box.max.x += 0.38;
+    this.box.min.y -= 0.84; this.box.max.y += 0.84;
+    this.box.min.z -= 0.38; this.box.max.z += 0.38;
+    return this.box.containsPoint(ray.origin) || (ray.intersectBox(this.box, this.hit) !== null
+      && ray.origin.distanceToSquared(this.hit) < len * len);
+  },
+  update(dt, on, target) {
+    const camera = Cam.cam;
+    camera.updateMatrixWorld();
+    this.aim(0, on && Player.actor, camera);
+    this.aim(1, on && target, camera);
+    for (const f of this.fixtures) {
+      const hide = on && f.visible && f.bounds.some(b => this.blocks(b, 0) || this.blocks(b, 1));
+      if (!hide && f.alpha === 1) continue;
+      let alpha = on ? damp(f.alpha, hide ? 0.12 : 1, hide ? 24 : 14, dt) : 1;
+      if (alpha > 0.996) alpha = 1;
+      if (Math.abs(alpha - f.alpha) > 0.0001 || (!hide && alpha === 1)) this.setAlpha(f, alpha);
+    }
+  },
+};
+
 const World = { obstacles: [], clouds: [], boats: [], tick: null };
 const SUN_DIR = new T.Vector3(-0.42, 0.78, -0.46).normalize();
 const FOG_COLOR = 0xd3e9fb;
@@ -1462,6 +1586,7 @@ function buildWorld(scene) {
   }
   const VMAT = new T.MeshLambertMaterial({ vertexColors: true });
   World.VMAT = VMAT;
+  World.propMat = SceneryFade.material(VMAT.clone());
   {
     const parts = [];
     for (const s of [1, -1]) {
@@ -1489,7 +1614,7 @@ function buildWorld(scene) {
     for (let i = 0; i < 12; i++) parts.push(xf(cyl(0.016, 0.016, top - y0 - 0.14, RC, 5, true), 0, (top + y0) / 2 + 0.02, -1.0 + 0.17 + i * 0.152));
     const geo = merge(parts);
     const n = (2 * BR.END) / 2;
-    const inst = new T.InstancedMesh(geo, VMAT, n * 2);
+    const inst = new T.InstancedMesh(geo, World.propMat, n * 2);
     const d = new T.Object3D(); let k = 0;
     for (const s of [1, -1]) for (let i = 0; i < n; i++) { d.position.set(s * BR.RAILX, 0, -BR.END + 1 + i * 2); d.updateMatrix(); inst.setMatrixAt(k++, d.matrix); }
     inst.castShadow = true; inst.frustumCulled = false; fixed(inst); scene.add(inst);
@@ -1509,9 +1634,16 @@ function buildWorld(scene) {
     const geo = merge(parts);
     const zs = []; for (let z = -405; z <= 405; z += 30) zs.push(z);
     const inst = new T.InstancedMesh(geo, VMAT, zs.length * 2);
+    const fixtures = new Map();
     const d = new T.Object3D(); let k = 0;
     for (const s of [1, -1]) for (const z of zs) {
       d.position.set(s * 10.98, BR.CURB, z + (s > 0 ? 0 : 15)); d.rotation.y = s > 0 ? 0 : PI; d.updateMatrix(); inst.setMatrixAt(k++, d.matrix);
+      const f = SceneryFade.fixture(), pz = d.position.z;
+      f.bounds.push(SceneryFade.bounds(s * 10.98, BR.CURB + 4.5, pz, 0.24, 9, 0.24),
+        SceneryFade.bounds(s * 9.56, BR.CURB + 8.86, pz, 3.1, 0.2, 0.38),
+        SceneryFade.bounds(s * 11.40, BR.CURB + 3.3, pz, 0.75, 2.05, 0.05));
+      SceneryFade.part(f, inst, k - 1);
+      fixtures.set(s + '/' + pz, f);
       World.obstacles.push({ type: 'c', x: s * 10.98, z: z + (s > 0 ? 0 : 15), r: 0.2 });
     }
     inst.castShadow = true; inst.frustumCulled = false; fixed(inst); scene.add(inst);
@@ -1529,7 +1661,7 @@ function buildWorld(scene) {
       for (const s of [1, -1]) zs.forEach((z, zi) => { if (bannerAd(s, zi) === ai) list.push([s, z + (s > 0 ? 0 : 15)]); });
       const bi = new T.InstancedMesh(bannerGeo, mat, list.length * 2);
       list.forEach(([s, z], i) => {
-        for (let f = 0; f < 2; f++) { d.position.set(s * (10.98 + 0.42), BR.CURB + 3.3, z); d.rotation.set(0, f ? PI : 0, 0); d.updateMatrix(); bi.setMatrixAt(i * 2 + f, d.matrix); }
+        for (let f = 0; f < 2; f++) { d.position.set(s * (10.98 + 0.42), BR.CURB + 3.3, z); d.rotation.set(0, f ? PI : 0, 0); d.updateMatrix(); bi.setMatrixAt(i * 2 + f, d.matrix); SceneryFade.part(fixtures.get(s + '/' + z), bi, i * 2 + f); }
       });
       bi.frustumCulled = false; fixed(bi); scene.add(bi);
     });
@@ -1546,7 +1678,7 @@ function buildWorld(scene) {
     for (let i = 0; i < 16; i++) parts.push(xf(sph(0.075, flowers[i % flowers.length], 6, 4), (fr() - 0.5) * 0.34, 0.66 + fr() * 0.1, -0.8 + fr() * 1.6));
     const geo = merge(parts);
     const zs = []; for (let z = -135; z <= 135; z += 30) zs.push(z);
-    const inst = new T.InstancedMesh(geo, VMAT, zs.length * 2);
+    const inst = new T.InstancedMesh(geo, World.propMat, zs.length * 2);
     const d = new T.Object3D(); let k = 0;
     for (const s of [1, -1]) for (const z of zs) {
       const pz = z + (s > 0 ? 15 : 0);
@@ -1568,11 +1700,11 @@ function buildWorld(scene) {
       parts.push(xf(box(20.9, 0.12, 0.12, 0x7d868e), 0, 6.3, z));
       const dir = e > 0 ? '도심 · 시청' : '남부 · 공항';
       const tex = labelTexture([{ text: dir, size: 84, y: 92 }, { text: '↑        ↑        ↑', size: 70, y: 196 }], { w: 768, h: 256, bg: '#0d7a4d', border: '#ffffff', bw: 8 });
-      const b = new T.Mesh(new T.PlaneGeometry(9.2, 3.05), new T.MeshLambertMaterial({ map: tex }));
+      const b = new T.Mesh(new T.PlaneGeometry(9.2, 3.05), SceneryFade.material(new T.MeshLambertMaterial({ map: tex })));
       b.position.set(e > 0 ? -5.25 : 5.25, 6.75, z - e * 0.3); b.rotation.y = e > 0 ? PI : 0; fixed(b); scene.add(b);
       parts.push(xf(box(9.4, 3.2, 0.1, 0x9aa3ab), e > 0 ? -5.25 : 5.25, 6.75, z - e * 0.22));
     }
-    const m = new T.Mesh(merge(parts), VMAT); m.castShadow = true; fixed(m); scene.add(m);
+    const m = new T.Mesh(merge(parts), World.propMat); m.castShadow = true; fixed(m); scene.add(m);
   }
 
   // ── 강변: 둔치 공원·제방·시가지 바닥 ──
@@ -1771,7 +1903,7 @@ const Build = {
   },
   makeFence(s, g) {
     const side = s === 0 ? 1 : -1, n = FENCE_N;
-    const inst = new T.InstancedMesh(this.fenceModule(), World.VMAT, n);
+    const inst = new T.InstancedMesh(this.fenceModule(), World.propMat, n);
     const d = new T.Object3D();
     for (let i = 0; i < n; i++) {
       const z = fenceModZ(g, i);
@@ -1788,7 +1920,7 @@ const Build = {
     for (let i = 0; i < 9; i++) p.push(xf(cyl(0.012, 0.012, H - 0.2, C1, 4, true), 0, y0 + H / 2, -0.86 + i * 0.215));
     const geo = merge(p);
     const zs = []; for (let z = -89; z <= 89; z += 2) if (!GATES_Z.some((g) => Math.abs(z - g) < 1.1)) zs.push(z);
-    const inst = new T.InstancedMesh(geo, World.VMAT, zs.length);
+    const inst = new T.InstancedMesh(geo, World.propMat, zs.length);
     const d = new T.Object3D();
     zs.forEach((z, i) => { d.position.set(side * ROADFENCE_X, 0, z); d.updateMatrix(); inst.setMatrixAt(i, d.matrix); });
     inst.frustumCulled = false;
@@ -1799,9 +1931,9 @@ const Build = {
     for (const g of GATES_Z) {
       for (const o of [-1, 1]) gp.push(xf(box(0.1, 2.6, 0.1, 0xf4c81c), side * ROADFENCE_X, y0 + 1.3, g + o * 0.98));
       gp.push(xf(box(0.1, 0.1, 2.06, 0xf4c81c), side * ROADFENCE_X, y0 + 2.6, g));
-      const sg = new T.Mesh(new T.PlaneGeometry(1.2, 0.3), new T.MeshLambertMaterial({ map: tex })); sg.position.set(side * (ROADFENCE_X + 0.06), y0 + 2.36, g); sg.rotation.y = side > 0 ? PI / 2 : -PI / 2; grp.add(sg);
+      const sg = new T.Mesh(new T.PlaneGeometry(1.2, 0.3), SceneryFade.material(new T.MeshLambertMaterial({ map: tex }))); sg.position.set(side * (ROADFENCE_X + 0.06), y0 + 2.36, g); sg.rotation.y = side > 0 ? PI / 2 : -PI / 2; grp.add(sg);
     }
-    const gm = new T.Mesh(merge(gp), World.VMAT); gm.castShadow = true; grp.add(gm);
+    const gm = new T.Mesh(merge(gp), World.propMat); gm.castShadow = true; grp.add(gm);
     grp.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
     this.scene.add(grp);
     return grp;
@@ -1809,7 +1941,7 @@ const Build = {
   makeRoof(s) {
     // 흰 통로: 안이 어둡지 않게 빛을 받지 않는 흰 재질로 만든다
     const side = s === 0 ? 1 : -1, y = BR.CURB + 2.58, cx = side * 12.19, W = 3.5;
-    if (!this.whiteMat) this.whiteMat = new T.MeshBasicMaterial({ vertexColors: true });
+    if (!this.whiteMat) this.whiteMat = SceneryFade.material(new T.MeshBasicMaterial({ vertexColors: true }));
     const WHITE = 0xf6f8f9, SEAM = 0xd9e0e6, BASE = 0xcfd8df;
     const grp = new T.Group();
     const p = [];
@@ -1856,7 +1988,7 @@ const Build = {
     const p = [xf(box(0.5, 0.05, 0.05, 0x7d868e), 0.25, 0, 0), xf(rbox(0.18, 0.16, 0.36, 0.04, 0xf4f6f7, 1), 0.52, -0.06, 0), xf(box(0.1, 0.1, 0.04, 0x15171a), 0.52, -0.07, 0.19), xf(box(0.03, 0.03, 0.02, 0xff3b30), 0.58, 0.0, 0.19)];
     const geo = merge(p), zs = [];
     for (let z = -405; z <= 405; z += 30) { const lz = z + (side > 0 ? 0 : 15); if (Math.abs(lz) <= 92) zs.push(lz); }
-    const inst = new T.InstancedMesh(geo, World.VMAT, zs.length * 2);
+    const inst = new T.InstancedMesh(geo, World.propMat, zs.length * 2);
     const d = new T.Object3D(); let k = 0;
     for (const z of zs) for (const f of [0, PI]) { d.position.set(side * 10.98, BR.CURB + 5.9, z); d.rotation.set(0.35, (side > 0 ? 0 : PI) + (f ? PI * 0.82 : -PI * 0.18), 0, 'YXZ'); d.updateMatrix(); inst.setMatrixAt(k++, d.matrix); }
     inst.frustumCulled = false;
@@ -1869,7 +2001,7 @@ const Build = {
     const grp = new T.Group(), texts = ['오늘도 고생 많았어요', '천천히 걸어도 괜찮아요', '따뜻한 밥 한 끼 어때요'];
     grp.userData.inst = texts.map((tx) => {
       const tex = labelTexture([{ text: tx, size: Math.min(60, Math.floor(470 / (tx.length * 0.9))), color: '#fff7d6' }], { w: 512, h: 80, bg: '#1b2740' });
-      const inst = new T.InstancedMesh(new T.PlaneGeometry(1.9, 0.3), new T.MeshBasicMaterial({ map: tex }), 6);
+      const inst = new T.InstancedMesh(new T.PlaneGeometry(1.9, 0.3), SceneryFade.material(new T.MeshBasicMaterial({ map: tex })), 6);
       inst.frustumCulled = false; fixed(inst); grp.add(inst);
       return inst;
     });
@@ -1901,9 +2033,9 @@ const Build = {
     p.push(xf(capsule(0.055, 0.5, BR2, 6), bx, 1.52, bz + 0.05, 0, 0, 1.35));
     // 모금함
     p.push(xf(rbox(0.42, 0.95, 0.42, 0.04, 0x2f6f4f, 1), bx - 1.25, 0.48, bz + 1.3)); p.push(xf(box(0.24, 0.02, 0.05, 0x10140f), bx - 1.25, 0.96, bz + 1.3));
-    const m = new T.Mesh(merge(p), World.VMAT); m.castShadow = true; grp.add(m);
+    const m = new T.Mesh(merge(p), World.propMat); m.castShadow = true; grp.add(m);
     const tex = labelTexture([{ text: '모금함', size: 44 }], { w: 128, h: 64, bg: '#2f6f4f' });
-    const sg = new T.Mesh(new T.PlaneGeometry(0.34, 0.17), new T.MeshLambertMaterial({ map: tex })); sg.position.set(bx - 1.25 - 0.215, 0.7, bz + 1.3); sg.rotation.y = -PI / 2; grp.add(sg);
+    const sg = new T.Mesh(new T.PlaneGeometry(0.34, 0.17), SceneryFade.material(new T.MeshLambertMaterial({ map: tex }))); sg.position.set(bx - 1.25 - 0.215, 0.7, bz + 1.3); sg.rotation.y = -PI / 2; grp.add(sg);
     grp.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
     this.scene.add(grp);
     return grp;
@@ -1933,7 +2065,7 @@ const Build = {
     p.push(xf(rbox(0.5, 0.36, 0.1, 0.04, 0xfff6d6, 1), lx, y + 2.35, lz + 0.05, 0.2, 0, 0)); p.push(xf(box(0.54, 0.4, 0.05, DK), lx, y + 2.355, lz - 0.005, 0.2, 0, 0));
     // 장비 상자
     p.push(xf(rbox(0.55, 0.4, 0.4, 0.04, 0x8c9299, 1), x - 0.1, y + 0.2, z - 1.22)); p.push(xf(box(0.2, 0.03, 0.05, RB), x - 0.1, y + 0.415, z - 1.22));
-    const m = new T.Mesh(merge(p), World.VMAT);
+    const m = new T.Mesh(merge(p), World.propMat);
     return this.add(m, true);
   },
   // 촬영 기사: 카메라 뒤에 서서 두 손으로 카메라를 잡고 들여다본다. 풍경일 뿐이다 (붙잡을 수 없고, 지나가려면 비켜 가야 한다).
@@ -1955,7 +2087,7 @@ const Build = {
     const grp = new T.Group(), p = [], gz = OFFICE_GATE.z;
     const sign = (text, w, h, x, y, z, bg, fg, size) => {
       const tex = labelTexture([{ text, size: size || 60, color: fg || '#ffffff' }], { w: 512, h: 96, bg: bg || '#16233c' });
-      const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshLambertMaterial({ map: tex })); m.position.set(x, y, z); m.rotation.y = -PI / 2; grp.add(m);
+      const m = new T.Mesh(new T.PlaneGeometry(w, h), SceneryFade.material(new T.MeshLambertMaterial({ map: tex }))); m.position.set(x, y, z); m.rotation.y = -PI / 2; grp.add(m);
     };
     // 난간 문
     for (const o of [-1, 1]) p.push(xf(box(0.14, 2.4, 0.14, 0x16233c), BR.RAILX, BR.CURB + 1.2, gz + o * 0.95));
@@ -1974,13 +2106,13 @@ const Build = {
       sign('자살방지 관리소', 6.4, 1.15, 16.0, 10.35, gz, '#16233c');
     } else if (tier === 3) {
       p.push(xf(box(19, 0.4, 19, 0xbfc5c8), 24, -0.2, gz)); p.push(xf(box(15, 14, 15, 0xaab0b5), 24, -7.4, gz));
-      const tower = new T.Mesh(buildingGeo(15, 104, 15, 7.5, 8), new T.MeshLambertMaterial({ map: officeTexture() })); tower.position.set(24.2, 0, gz); grp.add(tower);
+      const tower = new T.Mesh(buildingGeo(15, 104, 15, 7.5, 8), SceneryFade.material(new T.MeshLambertMaterial({ map: officeTexture() }))); tower.position.set(24.2, 0, gz); grp.add(tower);
       p.push(xf(box(15.6, 2.4, 15.6, 0x16233c), 24.2, 105.2, gz)); p.push(xf(box(15.5, 4.2, 15.5, 0x22314f), 24.2, 2.1, gz));
       p.push(xf(box(3, 0.25, 4.4, 0xcdf532), 15.4, 3.6, gz)); p.push(xf(box(0.1, 2.6, 2.6, 0x1d2b38), 16.68, 1.4, gz));
       sign('○○대교 교장실', 9.5, 1.7, 16.66, 99, gz, '#16233c', '#cdf532', 62);
       sign('○○대교 교장실', 4.6, 0.82, 16.66, 3.3, gz, '#22314f', '#ffffff', 54);
     }
-    const m = new T.Mesh(merge(p), World.VMAT); m.castShadow = true; grp.add(m);
+    const m = new T.Mesh(merge(p), World.propMat); m.castShadow = true; grp.add(m);
     grp.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
     this.scene.add(grp);
     return grp;
@@ -2007,7 +2139,7 @@ const Build = {
   },
   makeOverlay(s, g, geo) {
     const side = s === 0 ? 1 : -1;
-    const inst = new T.InstancedMesh(geo, World.VMAT, FENCE_N);
+    const inst = new T.InstancedMesh(geo, World.propMat, FENCE_N);
     inst.frustumCulled = false;
     return this.add(inst, false);
   },
@@ -2015,7 +2147,7 @@ const Build = {
     if (!this.elecTex) this.elecTex = labelTexture([{ text: '고압 전류', size: 58, color: '#16233c', y: 46 }, { text: '접근 금지', size: 40, color: '#16233c', weight: 700, y: 100 }], { w: 256, h: 128, bg: '#ffc61a', border: '#16233c', bw: 6 });
     const side = s === 0 ? 1 : -1, zs = [];
     for (let z = SEG[g][0] + 6; z < SEG[g][1]; z += 12) if (!(side > 0 && Math.abs(z - OFFICE_GATE.z) < 2)) zs.push(z);
-    const inst = new T.InstancedMesh(new T.PlaneGeometry(0.7, 0.35), new T.MeshLambertMaterial({ map: this.elecTex }), zs.length);
+    const inst = new T.InstancedMesh(new T.PlaneGeometry(0.7, 0.35), SceneryFade.material(new T.MeshLambertMaterial({ map: this.elecTex })), zs.length);
     const d = new T.Object3D();
     zs.forEach((z, i) => { d.position.set(side * (BR.RAILX - 0.1), BR.CURB + 1.62, z); d.rotation.y = side > 0 ? -PI / 2 : PI / 2; d.updateMatrix(); inst.setMatrixAt(i, d.matrix); });
     inst.frustumCulled = false; fixed(inst); this.scene.add(inst);
@@ -2052,7 +2184,7 @@ const Build = {
     for (const h of Org.holes) {
       if (!Org.roof[h.s]) continue;
       let m = this.roofHoles[k];
-      if (!m) { m = new T.Mesh(new T.PlaneGeometry(1.5, 1.25), new T.MeshBasicMaterial({ color: 0x9fc4e6 })); this.scene.add(m); this.roofHoles.push(m); }
+      if (!m) { m = new T.Mesh(new T.PlaneGeometry(1.5, 1.25), SceneryFade.material(new T.MeshBasicMaterial({ color: 0x9fc4e6 }))); this.scene.add(m); this.roofHoles.push(m); }
       const side = h.s === 0 ? 1 : -1;
       m.position.set(side * (BR.RAILX - 0.125), BR.CURB + 1.72, h.z); m.rotation.y = side > 0 ? -PI / 2 : PI / 2; m.visible = !this.deskView; k++;
     }
@@ -2067,13 +2199,16 @@ const Build = {
       const grp = new T.Group(), p = [];
       p.push(xf(cyl(0.045, 0.045, 2.85, 0x8a9199, 6), 1.05, BR.CURB + 1.425, 0));
       p.push(xf(box(1.36, 0.71, 0.04, 0xdfe5ea), 0.55, BR.CURB + 2.42, 0));
-      p.push(xf(box(2.8, 0.012, 0.22, 0xf4c81c), 0, BR.CURB + 0.008, 0));
+      const stripe = new T.Mesh(box(2.8, 0.012, 0.22, 0xf4c81c), World.VMAT);
+      stripe.position.y = BR.CURB + 0.008; grp.add(stripe);
       const post = new T.Mesh(merge(p), World.VMAT); post.castShadow = true; grp.add(post);
       const board = new T.Mesh(new T.PlaneGeometry(1.3, 0.65), new T.MeshLambertMaterial({ map: signTex })); grp.add(board);
       const gt = new T.Mesh(new T.PlaneGeometry(2.2, 0.55), new T.MeshLambertMaterial({ map: groundTex, transparent: true, alphaTest: 0.4 })); grp.add(gt);
       this.scene.add(grp);
       const obs = { type: 'c', x: 9999, z: 0, r: 0.09 }; World.obstacles.push(obs);
-      this.signs.push({ grp, post, board, gt, obs });
+      const fixture = SceneryFade.fixture();
+      SceneryFade.part(fixture, post); SceneryFade.part(fixture, board);
+      this.signs.push({ grp, post, board, gt, obs, fixture });
     }
   },
   syncSigns() {
@@ -2084,7 +2219,7 @@ const Build = {
     for (const s of [0, 1]) if (Zone.hasSide(s)) for (const e of [1, -1]) spots.push([s === 0 ? 1 : -1, e, e > 0 ? Zone.z1() : Zone.z0()]);
     this.signs.forEach((sg, i) => {
       const sp = spots[i];
-      sg.grp.visible = !!sp;
+      sg.grp.visible = sg.fixture.visible = !!sp;
       if (!sp) { sg.obs.x = 9999; return; }
       const [side, e, z] = sp;
       sg.grp.position.set(side * 12.1, 0, z);
@@ -2093,6 +2228,10 @@ const Build = {
       sg.board.position.set(side * 0.55, BR.CURB + 2.42, -e * 0.06); sg.board.rotation.y = e > 0 ? PI : 0;
       sg.gt.rotation.set(-PI / 2, 0, e > 0 ? PI : 0); sg.gt.position.set(0, BR.CURB + 0.012, -e * 0.55);
       sg.obs.x = side * 13.15; sg.obs.z = z;
+      sg.fixture.bounds = [
+        SceneryFade.bounds(side * 12.65, BR.CURB + 2.42, z, 1.36, 0.71, 0.13),
+        SceneryFade.bounds(sg.obs.x, BR.CURB + 1.425, z, 0.09, 2.85, 0.09),
+      ];
     });
   },
   // Org 상태에 맞춰 보이기·만들기
@@ -2180,12 +2319,12 @@ const Lifts = {
       for (const ez of [-1, 1]) parts.push(xf(box(0.1, DH, 0.07, STEEL), side * (X0 - 0.01), BR.CURB + DH / 2, zc + ez * (DW + 0.035)));   // 문틀
       parts.push(xf(box(0.72, 0.08, 2.0, STEEL), side * 13.66, BR.CURB + 2.34, zc));                            // 문 위 차양
       // 안내판
-      const sg = new T.Mesh(new T.PlaneGeometry(1.24, 0.37), new T.MeshLambertMaterial({ map: tex }));
+      const sg = new T.Mesh(new T.PlaneGeometry(1.24, 0.37), SceneryFade.material(new T.MeshLambertMaterial({ map: tex })));
       sg.position.set(side * (X0 - 0.012), BR.CURB + 2.66, zc); sg.rotation.y = side > 0 ? -PI / 2 : PI / 2; fixed(sg); scene.add(sg);
       // 문 두 짝 (옆으로 열린다)
       const doors = [];
       for (const ez of [-1, 1]) {
-        const m = new T.Mesh(merge([box(0.045, DH, DW + 0.02, 0xc9d2d8), xf(box(0.05, 1.25, 0.1, 0x6f8fa0), 0, 0.2, -ez * 0.17)]), World.VMAT);
+        const m = new T.Mesh(merge([box(0.045, DH, DW + 0.02, 0xc9d2d8), xf(box(0.05, 1.25, 0.1, 0x6f8fa0), 0, 0.2, -ez * 0.17)]), World.propMat);
         m.position.set(side * (X0 + 0.11), BR.CURB + DH / 2, zc + ez * (DW / 2)); scene.add(m); doors.push(m);
       }
       this.list.push({ side, zs, z: zc, door: 0, doors, queue: [], inside: [], arrivals: [], leaving: [], cur: null, gapT: 0, needClose: false, DW });
@@ -2194,7 +2333,7 @@ const Lifts = {
       World.railInst.setMatrixAt((side > 0 ? 0 : n) + Math.round((zc + BR.END - 1) / 2), d.matrix);
     }
     World.railInst.instanceMatrix.needsUpdate = true;
-    const m = new T.Mesh(merge(parts), World.VMAT); m.castShadow = true; fixed(m); scene.add(m);
+    const m = new T.Mesh(merge(parts), World.propMat); m.castShadow = true; fixed(m); scene.add(m);
   },
   // side: 동(+1)/서(−1) · zs: 북(+1)/남(−1)
   get(side, zs) { return this.list[(side > 0 ? 0 : 2) + (zs > 0 ? 0 : 1)]; },
@@ -2530,10 +2669,12 @@ class Rig {
     if (look.vest) {
       const td = 0.235 * w + 0.03 + 0.045;
       const tm = new T.Mesh(new T.PlaneGeometry(0.33, 0.165), new T.MeshLambertMaterial({ map: vestBackTex(look.vest), transparent: true, alphaTest: 0.35 }));
+      this.vestLabel = tm;
       tm.position.set(0, 0.325, -(td / 2 + 0.004)); tm.rotation.y = PI; this.spine.add(tm);
       // 카드 단말기 (발부할 때만 보임)
       const tp = [xf(rbox(0.085, 0.17, 0.03, 0.01, 0x2a2d33, 1), 0, 0, 0), xf(box(0.066, 0.06, 0.004, 0xbfe9ff), 0, 0.04, 0.016), xf(box(0.066, 0.07, 0.004, 0x4b5059), 0, -0.035, 0.016), xf(box(0.06, 0.05, 0.002, 0xffffff), 0, 0.105, 0.0)];
       this.terminal = new T.Mesh(merge(tp), CHAR_MAT); this.terminal.castShadow = true;
+      this.meshes.push(this.terminal);
       this.terminal.position.set(0, -0.31, 0.05); this.terminal.rotation.set(0.9, 0, 0); this.terminal.visible = false; this.elR.add(this.terminal);
     }
     this.p = zeroPose(); this.t = zeroPose(); this.rate = 12;
@@ -2601,6 +2742,7 @@ class Rig {
   handWorld(left, out) { return (left ? this.elL : this.elR).localToWorld(out.set(0, -0.275, 0.005)); }
   soleWorld(left, out, z) { return this.ankL ? (left ? this.ankL : this.ankR).localToWorld(out.set(0, -0.06, z === undefined ? 0.055 : z)) : (left ? this.knL : this.knR).localToWorld(out.set(0, -0.48, z === undefined ? 0.055 : z)); }
   setAlpha(a) {
+    if (this.vestLabel) this.vestLabel.material.opacity = a;
     if (a >= 0.999) { if (this.alpha < 0.999) for (const m of this.meshes) { m.material = CHAR_MAT; m.castShadow = true; } this.alpha = 1; return; }
     if (!this.fadeMat) this.fadeMat = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 1 });
     if (this.alpha >= 0.999) for (const m of this.meshes) { m.material = this.fadeMat; m.castShadow = false; }
@@ -4193,7 +4335,7 @@ const Props = {
   make(type) {
     const list = this.pool[type];
     if (list && list.length) { const m = list.pop(); m.visible = true; return m; }
-    const m = new T.Mesh(this.geoOf(type), type === 'kick' ? World.VMAT : CHAR_MAT); m.castShadow = true; m.userData.type = type;
+    const m = new T.Mesh(this.geoOf(type), World.propMat); m.castShadow = true; m.userData.type = type;
     return m;
   },
   free(m) { if (!m) return; this.stopAnim(m); if (m.parent) m.parent.remove(m); m.visible = false; m.rotation.set(0, 0, 0); m.position.set(0, 0, 0); m.scale.setScalar(1); const l = this.pool[m.userData.type]; if (l) l.push(m); },
@@ -4212,7 +4354,7 @@ const Props = {
   // mode 'set': 손으로 돌려 내려놓음 · 그 밖: 떨어짐
   drop(m, x, z, yaw, mode) {
     if (!m) return;
-    this.scene.attach(m);                                               // 지금 보이는 자리·방향 그대로 장면으로 옮긴다
+    this.scene.attach(m); m.material = World.propMat;                       // 지금 보이는 자리·방향 그대로 장면으로 옮긴다
     m.scale.setScalar(1);
     const lying = m.userData.type !== 'tramp';                          // 스카이콩콩과 절단기는 눕혀 놓는다
     const p1 = new T.Vector3(x, groundY(x) + (lying ? 0.05 : 0), z);
@@ -4295,7 +4437,7 @@ const Props = {
       parts.push(xf(box(0.106 * h, 0.022 * h, 0.262 * h, shade(col, col === 0xffffff ? 0.82 : 1.5)), lx, 0.011 * h + 0.003, lz));
       az += lz / 2;
     }
-    const m = new T.Mesh(merge(parts), CHAR_MAT); m.castShadow = true;
+    const m = new T.Mesh(merge(parts), World.propMat); m.castShadow = true;
     m.position.set(p.x, groundY(p.x), p.z); m.rotation.y = p.yaw; this.scene.add(m); this.shoes.push(m);
     // 다시 신으려면 설 자리: 가만히 선 자세의 발이 신발 위에 오는 곳
     const off = az - 0.055 * h;
@@ -4305,7 +4447,7 @@ const Props = {
   removeShoes(m) { if (!m) return; const i = this.shoes.indexOf(m); if (i >= 0) this.shoes.splice(i, 1); this.scene.remove(m); m.geometry.dispose(); },
   // 잘린 난간 조각: 난간에 서 있던 자리에서 보도 쪽으로 넘어져 떨어진다
   placeFlap(side, z) {
-    const m = new T.Mesh(this.geoOf('flap'), World.VMAT); m.castShadow = true;
+    const m = new T.Mesh(this.geoOf('flap'), World.propMat); m.castShadow = true;
     m.position.set(side * (BR.RAILX - 0.12), BR.CURB + 1.72, z); m.rotation.set(0, 0, -side * PI / 2); this.scene.add(m); this.flaps.push(m);
     m.updateMatrixWorld(true);
     this.move(m, new T.Vector3(side * (BR.RAILX - 0.85), BR.CURB, z), new T.Quaternion().setFromEuler(new T.Euler(0, rand(-0.25, 0.25), 0)), false);
@@ -4389,7 +4531,7 @@ const Cars = {
     for (const k in CAR_TYPES) this.geos[k] = carGeo(k);
     const N = G.isTouch ? 18 : 24;
     for (let i = 0; i < N; i++) {
-      const mat = new T.MeshLambertMaterial({ vertexColors: true });
+      const mat = SceneryFade.material(new T.MeshLambertMaterial({ vertexColors: true }));
       const mesh = new T.Mesh(this.geos.sedan, mat); mesh.castShadow = true; scene.add(mesh);
       const c = { mesh, mat, lane: 0, dir: 1, x: 0, z: 0, v: 12, vt: 12, type: 'sedan', len: 4.5, hw: 0.92, honkT: 0, passT: 0, hold: 0,
         doom: null, victim: null, seenT: 0, screeched: false, stopT: 0, amb: null, stopZ: null, arrived: false, off: false };
@@ -4575,22 +4717,22 @@ const _rv0 = new T.Vector3(), _rv1 = new T.Vector3(), _rv2 = new T.Vector3();
 class RescueUnit {
   constructor(i, scene) {
     const g = new T.Group();
-    const body = new T.Mesh(Rescue.geo.body, World.VMAT); body.castShadow = true; g.add(body);
-    this.doors = [1, -1].map((s) => { const m = new T.Mesh(Rescue.geo.door[s > 0 ? 0 : 1], World.VMAT); m.position.set(s * 0.91, AMB.FLOOR + 0.9, -AMB.REAR + 0.005); g.add(m); return m; });
+    const body = new T.Mesh(Rescue.geo.body, World.propMat); body.castShadow = true; g.add(body);
+    this.doors = [1, -1].map((s) => { const m = new T.Mesh(Rescue.geo.door[s > 0 ? 0 : 1], World.propMat); m.position.set(s * 0.91, AMB.FLOOR + 0.9, -AMB.REAR + 0.005); g.add(m); return m; });
     // 119 표시
     for (const s of [1, -1]) { const d = new T.Mesh(new T.PlaneGeometry(0.84, 0.63), Rescue.decal); d.position.set(s * 0.996, 1.7, -1.72); d.rotation.y = s * PI / 2; g.add(d); }
     const dd = new T.Mesh(new T.PlaneGeometry(0.5, 0.375), Rescue.decal); dd.position.set(0.45, -0.66, -0.031); dd.rotation.y = PI; this.doors[1].add(dd);
     // 경광등 (구급차는 녹색)
     this.lamps = [];
     for (const [x, y, z, w, d2] of [[0.36, 2.58, 0.72, 0.58, 0.26], [-0.36, 2.58, 0.72, 0.58, 0.26], [0.72, 2.5, -2.58, 0.2, 0.14], [-0.72, 2.5, -2.58, 0.2, 0.14]]) {
-      const m = new T.Mesh(new T.BoxGeometry(w, 0.1, d2), new T.MeshBasicMaterial({ color: 0x1d6b3a })); m.position.set(x, y, z); g.add(m); this.lamps.push(m);
+      const m = new T.Mesh(new T.BoxGeometry(w, 0.1, d2), SceneryFade.material(new T.MeshBasicMaterial({ color: 0x1d6b3a }))); m.position.set(x, y, z); g.add(m); this.lamps.push(m);
     }
     g.visible = false; scene.add(g); this.grp = g;
     this.car = { mesh: g, mat: null, lane: 4, dir: 1, x: 0, z: 0, v: 0, vt: AMB.SPEED, type: 'amb', len: AMB.len, hw: AMB.hw, honkT: 0, passT: 0, hold: 0,
       doom: null, victim: null, seenT: 0, screeched: false, stopT: 0, amb: this, stopZ: null, arrived: false, off: true };
     this.m = [new Actor(medicLook(i * 2)), new Actor(medicLook(i * 2 + 1))];
     for (const a of this.m) { a.rig.root.visible = false; scene.add(a.rig.root); a.yawT = 0; }
-    this.lit = new T.Mesh(Rescue.geo.litter, CHAR_MAT); this.lit.castShadow = true; this.lit.rotation.order = 'YXZ'; this.lit.visible = false; scene.add(this.lit);
+    this.lit = new T.Mesh(Rescue.geo.litter, World.propMat); this.lit.castShadow = true; this.lit.rotation.order = 'YXZ'; this.lit.visible = false; scene.add(this.lit);
     this.st = 'idle'; this.t = 0; this.s = 0; this.door = 0; this.victim = null; this.scene = null;
     this.Cx = 0; this.Cz = 0; this.psi = 0; this.litY = AMB.CARRY; this.yawM = 0; this.px = 0;
   }
@@ -4603,7 +4745,7 @@ const Rescue = {
   units: [], calls: [], scenes: [], cars: [], onRoad: [], geo: null, decal: null,
   init(scene) {
     this.geo = { body: ambulanceGeo(), door: [ambDoorGeo(1), ambDoorGeo(-1)], litter: litterGeo() };
-    this.decal = new T.MeshLambertMaterial({ map: labelTexture([{ text: '119', size: 122, color: '#d9261c', weight: 900, y: 70 }, { text: '구급대', size: 46, color: '#d9261c', weight: 800, y: 152 }], { w: 256, h: 192 }), transparent: true, alphaTest: 0.4 });
+    this.decal = SceneryFade.material(new T.MeshLambertMaterial({ map: labelTexture([{ text: '119', size: 122, color: '#d9261c', weight: 900, y: 70 }, { text: '구급대', size: 46, color: '#d9261c', weight: 800, y: 152 }], { w: 256, h: 192 }), transparent: true, alphaTest: 0.4 }));
     for (let i = 0; i < 2; i++) this.units.push(new RescueUnit(i, scene));
   },
   // 차에 받힌 사람이 생겼다
@@ -5174,6 +5316,7 @@ const Player = {
     const b = this.board; if (!b) return;
     if (b.st === 'down') b.fall = Math.min(1, b.fall + dt * 4.5); else b.fall = Math.max(0, b.fall - dt * 6);
     const f = smooth(b.fall);
+    b.m.material = (b.st === 'ride' || this.st === 'mount' || this.st === 'dismount') ? CHAR_MAT : World.propMat;
     b.m.position.set(b.x, groundY(b.x) + 0.12 * f, b.z);
     b.m.rotation.set(0, b.yaw, b.roll + (PI / 2 - 0.12) * f * b.fs);
   },
@@ -5742,6 +5885,8 @@ const Occlude = {
     const k = 1 - Math.exp(-12 * dt), cam = Cam.cam.position, P = Player.actor;
     let ux = P.x - cam.x, uz = P.z - cam.z;
     const D = Math.hypot(ux, uz);
+    const target = Player.enc?.p || (Player.st === 'dive' && Player.dive?.target) || Player.cand;
+    SceneryFade.update(dt, on, target);
     if (D < 1.4) on = false; else { ux /= D; uz /= D; }
     const between = (x, z) => {
       const dx = x - cam.x, dz = z - cam.z, s = dx * ux + dz * uz;
@@ -5752,12 +5897,14 @@ const Occlude = {
       if (nv < 0.995) { rig.occ = nv; rig.setAlpha(base * nv); this.faded.add(rig); }
       else if (cur !== 1) { rig.occ = 1; if (this.faded.delete(rig)) rig.setAlpha(base); }
     };
-    const e = Player.enc && Player.enc.p, c = Player.cand;
     for (const p of People.list) {
-      const hide = on && p !== e && p !== c && between(p.x, p.z);
+      const hide = on && p !== target && between(p.x, p.z);
       one(p.rig, p.alpha, hide);
-      if (p.helper) one(p.helper.rig, p.alpha, hide);
+      if (p.prop && p.prop.parent !== Props.scene) p.prop.material = p === target ? CHAR_MAT : World.propMat;
+      if (p.helper) one(p.helper.rig, p.alpha, on && p !== target && between(p.helper.x, p.helper.z));
     }
+    const crew = Build.tvMan;
+    if (crew) one(crew.rig, 1, on && crew.rig.root.visible && between(crew.x, crew.z));
     for (const o of Staff.list) one(o.rig, 1, on && o.rig.root.visible && between(o.x, o.z));
     for (const u of Rescue.units) if (u.m) for (const m of u.m) one(m.rig, 1, on && m.rig.root.visible && between(m.x, m.z));
   },
