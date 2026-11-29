@@ -2653,6 +2653,7 @@ class Rig {
     const head = M(this.neck, headGeo(look)); head.scale.setScalar(1.13);
     const ua = upperArmGeo(look); M(this.shL, ua); M(this.shR, ua);
     M(this.elL, foreArmGeo(look, false)); M(this.elR, foreArmGeo(look, look.phone));
+    const legStart = this.meshes.length;
     const th = thighGeo(look); M(this.hipL, th); M(this.hipR, th);
     this.shod = null; this.bareGeo = null; this.bare = false; this.ankL = this.ankR = null;
     if (look.kind === 'player') {
@@ -2666,6 +2667,7 @@ class Rig {
       const sh = shinOnlyGeo(look), ft = footGeo(look); M(this.knL, sh); M(this.knR, sh);
       this.ankL = J(this.knL, 0, -0.42, 0); this.ankR = J(this.knR, 0, -0.42, 0); M(this.ankL, ft); M(this.ankR, ft);
     } else { const sh = shinGeo(look); this.shinL = M(this.knL, sh); this.shinR = M(this.knR, sh); this.shod = sh; }
+    this.legMeshes = this.meshes.slice(legStart);
     if (look.vest) {
       const td = 0.235 * w + 0.03 + 0.045;
       const tm = new T.Mesh(new T.PlaneGeometry(0.33, 0.165), new T.MeshLambertMaterial({ map: vestBackTex(look.vest), transparent: true, alphaTest: 0.35 }));
@@ -2698,6 +2700,19 @@ class Rig {
     this.hipL.rotation.set(-p.lLf, 0, p.lLo); this.hipR.rotation.set(-p.lRf, 0, -p.lRo);
     this.knL.rotation.x = p.kL; this.knR.rotation.x = p.kR;
     if (this.ankL) { this.ankL.quaternion.identity(); this.ankR.quaternion.identity(); }
+  }
+  // 자세가 섞이는 동안에도 무릎·뒤꿈치·발끝의 실제 최저점이 보도 아래로 내려가지 않게 한다.
+  keepLegsAbove(floorY) {
+    let lowest = floorY;
+    for (const mesh of this.legMeshes) {
+      mesh.updateWorldMatrix(true, false);
+      const m = mesh.matrixWorld.elements, vertices = mesh.geometry.attributes.position.array;
+      for (let i = 0; i < vertices.length; i += 3) {
+        const y = m[13] + m[1] * vertices[i] + m[5] * vertices[i + 1] + m[9] * vertices[i + 2];
+        lowest = Math.min(lowest, y);
+      }
+    }
+    this.root.position.y += floorY - lowest;
   }
   // ── 손·발을 정한 자리에 갖다 놓는다 (무언가를 잡거나 딛고 있을 때) ──
   // 세계 좌표의 목표를 받아 관절 각도를 풀어 자세값(p·t)에 써 넣는다. w 는 섞는 정도(1 이면 정확히 닿는다).
@@ -2831,9 +2846,30 @@ function poseProneHug(t) { resetPose(t); t.lean = 1.5; t.py = -0.77; t.spine = -
 function poseProneFlat(t) { resetPose(t); t.lean = 1.5; t.py = -0.78; t.spine = -0.05; t.head = -0.25; t.aLf = 2.5; t.aRf = 2.2; t.aLo = 0.55; t.aRo = 0.7; t.eL = 0.7; t.eR = 0.9; t.lLf = 0.0; t.kL = 0.1; t.lRf = 0.05; t.kR = 0.45; t.lLo = 0.16; t.lRo = 0.2; return t; }
 function poseSupine(t) { resetPose(t); t.lean = -1.5; t.py = -0.79; t.spine = 0.05; t.head = 0.22; t.aLf = 0.25; t.aRf = 0.15; t.aLo = 1.05; t.aRo = 0.85; t.eL = 0.6; t.eR = 0.4; t.lLf = 0.55; t.kL = 0.95; t.lRf = 0.12; t.kR = 0.2; t.lLo = 0.14; t.lRo = 0.2; return t; }
 function poseFlail(t, time, amt) { t.aLf += Math.sin(time * 31) * 0.6 * amt; t.aRf += Math.cos(time * 27) * 0.6 * amt; t.lLf += Math.sin(time * 23 + 1) * 0.45 * amt; t.lRf += Math.cos(time * 29 + 2) * 0.45 * amt; t.kL += Math.abs(Math.sin(time * 19)) * 0.6 * amt; t.kR += Math.abs(Math.cos(time * 21)) * 0.6 * amt; return t; }
-function poseSitFloor(t, time) { resetPose(t); t.lean = -0.3; t.py = -0.79; t.spine = 0.5; t.head = 0.38; t.lLf = 1.9; t.lRf = 1.75; t.kL = 1.9; t.kR = 1.8; t.lLo = 0.1; t.lRo = 0.12; t.aLf = t.aRf = -0.5; t.aLo = t.aRo = 0.28; t.eL = t.eR = 0.12; return t; }
-function poseKneelSit(t, time) { resetPose(t); t.lean = 0.12; t.py = -0.69; t.spine = 0.28; t.head = 0.42; t.lLf = t.lRf = 1.1; t.kL = t.kR = 2.45; t.aLf = t.aRf = 0.75; t.eL = t.eR = 0.5; return t; }
-function poseKneelOne(t, time) { resetPose(t); t.lean = 0.12; t.py = -0.44; t.spine = 0.16; t.head = 0.25; t.lRf = -0.1; t.kR = 1.65; t.lLf = 1.5; t.kL = 1.55; t.aRf = 1.0; t.eR = 0.75; t.aRt = 0.2; t.aLf = 0.9; t.eL = 0.42; t.aLo = 0.1; return t; }
+function poseSitFloor(t, time) {
+  resetPose(t);
+  t.lean = -0.3; t.py = -0.79; t.spine = 0.5; t.head = 0.38;
+  // 엉덩이를 바닥에 대고 두 발꿈치를 앞으로 내민다.
+  t.lLf = 1.92; t.lRf = 1.75; t.kL = 1.34; t.kR = 1.0; t.lLo = 0.1; t.lRo = 0.12;
+  t.aLf = t.aRf = -0.5; t.aLo = t.aRo = 0.28; t.eL = t.eR = 0.12;
+  return t;
+}
+function poseKneelSit(t, time) {
+  resetPose(t);
+  t.lean = 0.12; t.py = -0.565; t.spine = 0.28; t.head = 0.42;
+  // 양 무릎과 뒤로 접은 두 발끝으로 지탱한다.
+  t.lLf = t.lRf = 1.04; t.kL = t.kR = 2.732;
+  t.aLf = t.aRf = 0.75; t.eL = t.eR = 0.5;
+  return t;
+}
+function poseKneelOne(t, time) {
+  resetPose(t);
+  t.lean = 0.12; t.py = -0.405; t.spine = 0.16; t.head = 0.25;
+  // 앞쪽 왼발은 평평하게 딛고 뒤쪽 오른 무릎은 바닥에 댄다.
+  t.lLf = 1.655; t.kL = 1.535; t.lRf = -0.06; t.kR = 1.627; t.lLo = t.lRo = 0;
+  t.aRf = 1.0; t.eR = 0.75; t.aRt = 0.2; t.aLf = 0.9; t.eL = 0.42; t.aLo = 0.1;
+  return t;
+}
 function poseCrouch(t) { resetPose(t); t.py = -0.4; t.lean = 0.5; t.spine = 0.3; t.head = -0.2; t.lLf = 1.5; t.kL = 1.95; t.lRf = 1.2; t.kR = 1.9; t.aLf = t.aRf = 0.6; t.eL = t.eR = 0.7; t.aLo = t.aRo = 0.2; return t; }
 function poseAngry(t, time, seed) { poseIdle(t, time, seed); t.aLo = t.aRo = 0.5; t.aLf = t.aRf = -0.12; t.aLt = t.aRt = 0.95; t.eL = t.eR = 1.55; t.head = -0.05; t.lean = 0.05; return t; }
 function poseFenceHold(t, time, seed) {
@@ -3043,13 +3079,14 @@ class Actor {
   }
   // 붙들던 것을 그 자리에서 바로 놓는다 (다음에 붙들 때 다시 옮겨 간다)
   unpin() { for (const s of this.pins) { s.on = false; s.k = 0; } }
-  sync() {
+  sync(groundLegs = false) {
     const r = this.rig.root, tl = this.tilt;
     if (tl) { // 탈것과 한 몸으로 기운다: 발밑(lift 만큼 아래)의 바닥 선을 축으로
       const u = -this.lift * Math.sin(tl);
       r.position.set(this.x + this.ox + u * Math.cos(this.yaw), this.y + this.lift * Math.cos(tl), this.z + this.oz - u * Math.sin(this.yaw));
       r.rotation.set(0, this.yaw, tl);
     } else { r.position.set(this.x + this.ox, this.y + this.lift, this.z + this.oz); r.rotation.set(0, this.yaw, 0); }
+    if (groundLegs) this.rig.keepLegsAbove(groundY(this.x));
   }
   stride(dist) { const run = smooth((this.speed - 2.4) / 4.2); this.ph += dist * lerp(4.3, 1.32, run) / this.look.h; }
 }
@@ -3691,9 +3728,13 @@ class Person extends Actor {
         break;
       }
       case 'sit': case 'pay': {
-        if (!this.fall || this.fall.supine) poseSitFloor(rig.t, time); else poseKneelSit(rig.t, time);
+        const seated = !this.fall || this.fall.supine;
+        if (seated) poseSitFloor(rig.t, time); else poseKneelSit(rig.t, time);
         const o = this.issuer || Player.actor;
-        { const ty = yawOf(o.x - this.x, o.z - this.z); this.yaw = dampAng(this.yaw, ty, 2.6, dt); rig.t.headYaw = clamp(angDiff(this.yaw, ty), -0.9, 0.9); }
+        const face = yawOf(o.x - this.x, o.z - this.z);
+        // 앉아서 내민 발은 직원의 디딘 발 옆에 두고, 얼굴은 단말기를 향한다.
+        this.yaw = dampAng(this.yaw, face + (seated ? 0.42 : 0), 2.6, dt);
+        rig.t.headYaw = clamp(angDiff(this.yaw, face), -0.9, 0.9);
         if (this.st === 'pay') { // 손을 내밀어 단말기에 댄다
           const k = smooth(this.t / 0.3) * (1 - smooth((this.t - 0.75) / 0.3)); rig.t.aRf = lerp(rig.t.aRf, 1.45, k); rig.t.aRo = lerp(rig.t.aRo, 0.0, k); rig.t.eR = lerp(rig.t.eR, 0.3, k); rig.t.spine += 0.12 * k;
           if (o.rig.terminal && k > 0.02) this.pin(1, o.rig.terminal, 0, -0.03, 0.055, k);
@@ -3725,7 +3766,7 @@ class Person extends Actor {
     rig.setAlpha(this.alpha);
     if (this.prop) this.prop.visible = this.alpha > 0.55;
     rig.update(dt);
-    this.sync();
+    this.sync(this.st === 'down' || this.st === 'sit' || this.st === 'pay' || this.st === 'getup' || this.st === 'dazed');
     if (this.helper) this.syncHelper(dt, time);
     this.applyPins(dt);
     if (this.helper) this.helperHands(dt);
@@ -5197,7 +5238,7 @@ const Staff = {
       }
     }
     o.y = BR.CURB;
-    rig.update(dt); o.sync();
+    rig.update(dt); o.sync(o.st === 'pin' || o.st === 'issue' || o.st === 'rise');
   },
 };
 
@@ -5658,7 +5699,7 @@ const Player = {
     // 킥보드 모터 소리
     if (this.st === 'ride') { this.kickOn = true; Sfx.kickSet(clamp(this.kv / KICK.VMAX, 0.03, 1)); } else this.quiet();
     this.updateBoard(dt);
-    rig.update(dt); a.sync();
+    rig.update(dt); a.sync(this.st === 'grapple' || this.st === 'kneel' || this.st === 'pay' || this.st === 'rise' || this.st === 'stagger');
     if (this.st === 'ride') this.holdBoard(1);
     else if (this.st === 'mount') { const w = smooth(clamp((this.t / this.hop.dur - 0.45) / 0.5, 0, 1)); if (w > 0) this.holdBoard(w); }
     else this.easeFeet(dt);
