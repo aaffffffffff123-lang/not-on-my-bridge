@@ -33,8 +33,8 @@ window.openEnding = (record, silent, controls) => {
   // The host opens this frame on load. A slow MP3 must not delay that event.
   reader.src = reader.dataset.src;
   const issued = new Date(record.issued);
-  byId('date').textContent = issued.getFullYear() + '년 ' + (issued.getMonth() + 1) + '월 ' + issued.getDate() + '일';
-  byId('report-heading').textContent = record.heading;
+  BridgeLocale.text(byId('date'), issued.getFullYear() + '년 ' + (issued.getMonth() + 1) + '월 ' + issued.getDate() + '일');
+  BridgeLocale.text(byId('report-heading'), record.heading);
   const body = byId('report-rows');
   for (const [name, note, value, style, minus] of record.rows) {
     const row = body.insertRow();
@@ -42,13 +42,13 @@ window.openEnding = (record, silent, controls) => {
     if (style === 'total2') row.className = 'balance';
     const label = document.createElement('th');
     label.scope = 'row';
-    label.textContent = name === '관할 내 발생' ? '관할 내 자살 발생' : name;
+    BridgeLocale.text(label, name === '관할 내 발생' ? '관할 내 자살 발생' : name);
     if (note) {
-      const small = document.createElement('small'); small.textContent = note;
+      const small = document.createElement('small'); BridgeLocale.text(small, note);
       label.append(' ', small);
     }
     row.append(label);
-    const td = row.insertCell(); td.textContent = value;
+    const td = row.insertCell(); BridgeLocale.text(td, value);
     if (minus) td.className = 'minus';
   }
   if (record.seen) openAward(false);
@@ -126,11 +126,11 @@ function setNewsFrame(t) {
   broadcast.classList.toggle('has-picture', t >= 2.04);
   broadcast.classList.toggle('has-headline', t >= 4.05);
   if (t >= .62 && !openingAnnounced) {
-    live.textContent = '다음 소식입니다.';
+    BridgeLocale.text(live, '다음 소식입니다.');
     openingAnnounced = true;
   }
   if (t >= 4.05 && !reportAnnounced) {
-    live.textContent = '오늘 오후, 서울의 한 다리에서 흉기 난동이 벌어져 경찰이 출동했습니다.';
+    BridgeLocale.text(live, '오늘 오후, 서울의 한 다리에서 흉기 난동이 벌어져 경찰이 출동했습니다.');
     reportAnnounced = true;
   }
   closing.hidden = t < 9.4;
@@ -201,7 +201,7 @@ replay.addEventListener('click', () => {
   if (reader.readyState < reader.HAVE_CURRENT_DATA) skipReader = true;
   stopReader();
   reader.currentTime = 0;
-  live.textContent = '';
+  BridgeLocale.text(live, '');
   setNewsFrame(0);
   showSummary();
 });
@@ -212,7 +212,7 @@ byId('return').addEventListener('click', () => {
 
 function setSound() {
   sound.setAttribute('aria-pressed',String(!muted));
-  sound.title = muted ? '소리 켜기' : '소리 끄기';
+  BridgeLocale.attr(sound, 'title', muted ? '소리 켜기' : '소리 끄기');
   reader.muted = muted;
   if (muted) stopFanfare();
 }

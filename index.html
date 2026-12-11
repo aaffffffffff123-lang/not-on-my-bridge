@@ -486,6 +486,25 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 }
 @media (prefers-reduced-motion:reduce){.doc,.sheet,.desk,.toast,.slip,.pop,.money .num.bump,#notice,#alert{animation-duration:.01s !important;transition-duration:.01s !important}}
 #endingScreen{position:fixed;inset:0;z-index:9999;width:100%;height:100%;border:0;background:#172338}
+/* Keep long translated titles and controls inside the original paperwork. */
+.bridge-language{display:flex;justify-content:flex-end;gap:7px;align-items:center;margin:4px 0 12px;font:600 13px/1.2 var(--font-ui);letter-spacing:0}
+.bridge-language select{font:inherit;color:#16233c;background:#fff;border:1px solid #8290a3;border-radius:4px;padding:5px 6px;cursor:pointer}
+#pause .bridge-language{justify-content:center;margin:12px 0}
+html:lang(en) .doc h1{letter-spacing:0;text-indent:0;font-size:clamp(19px,4.3vw,30px)}
+html:lang(en) .intro-heading h1{margin-inline:40px}
+html:lang(en) .doc h2,html:lang(en) #pauseTitle{letter-spacing:.02em}
+html:lang(en) .doc .lead,html:lang(en) .terms dt{letter-spacing:0}
+html:lang(en) .tabs{flex-wrap:wrap}
+html:lang(en) .seal{font-size:10px;letter-spacing:0}
+html:lang(en) #btnBack{line-height:1.1;white-space:normal}
+html:lang(en) .chip.stats{letter-spacing:0}
+@media(max-width:520px){html:lang(en) .chip.stats .streak{font-size:10px}html:lang(en) .terms div{grid-template-columns:80px minmax(0,1fr)}}
+html:lang(ja) body,html:lang(zh) body{word-break:normal}
+html:lang(en) .sign{flex-wrap:wrap;gap:4px 10px}
+html:lang(en) .sign .issuer{margin-left:auto;letter-spacing:0}
+html:lang(en) .seggrid.six :is(.gh,.cell){white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+html:lang(en) .dhead .sub span,html:lang(en) .ledger td{white-space:normal}
+html:lang(en) .docgrid>div,.terms dd{min-width:0}
 </style>
 </head>
 <body>
@@ -561,7 +580,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
     <div id="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동 <kbd>마우스</kbd> 시점 <kbd>Space</kbd> 붙잡기 <kbd>C</kbd> 뒤 보기 <kbd>P</kbd> 일시정지<span id="keyKick" hidden> <kbd>E</kbd> 킥보드</span><span id="keyOffice" hidden> <kbd>R</kbd> 사무실</span></div>
     <button id="btnOffice" type="button" hidden>사무실<kbd>R</kbd></button>
     <button id="btnKick" type="button" hidden><span id="kickLabel">타기</span><kbd>E</kbd></button>
-    <button id="btnBack" type="button">뒤<br>보기</button>
+    <button id="btnBack" type="button">뒤 보기</button>
     <button id="btnGrab" type="button"><span id="grabLabel">붙잡기</span></button>
     <div id="transit" hidden><span id="trHow" class="how"></span><div class="big"><span id="trFloor">1층</span><span id="trSec">0초</span></div><i class="bar"><b id="trBar"></b></i></div>
   </div>
@@ -609,6 +628,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
             <svg viewBox="0 0 128 128" aria-hidden="true"><use href="#oniPortrait"/></svg>
           </a>
         </div>
+        <label class="bridge-language"><span>언어</span><select data-bridge-language aria-label="언어"></select></label>
         <p class="lead">귀하를 한강 ○○대교<br><strong>자살방지사</strong>로 임명합니다.</p>
         <dl class="terms">
           <div><dt>관할</dt><dd>○○대교 동측 중앙 구간</dd></div>
@@ -667,6 +687,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
   <dialog id="pause" aria-labelledby="pauseTitle">
     <div>
       <div id="pauseTitle">일시정지</div>
+      <label class="bridge-language"><span>언어</span><select data-bridge-language aria-label="언어"></select></label>
       <button id="btnContinue" class="cta" type="button" autofocus>근무 계속</button>
       <a class="arcade-face" href="https://aaffffffffff123-lang.github.io/arcade/" target="_top" aria-label="혐규오락실로 이동" title="혐규오락실">
         <svg viewBox="0 0 128 128" aria-hidden="true"><use href="#oniPortrait"/></svg>
@@ -677,6 +698,9 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
   <div id="lost" hidden><div>3D 화면이 멈췄습니다.<button id="btnReload" class="cta" type="button">다시 열기</button></div></div>
   <div id="fatal" hidden><div>3D 화면을 열지 못했습니다.<br>WebGL을 쓸 수 있는 브라우저에서 다시 열어 주세요.</div></div>
 </div>
+<script src="bridge-messages.js"></script>
+<script src="bridge-i18n.js"></script>
+<script>BridgeLocale.bind();</script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
 // 다리 가로등 현수기 그림 (384×1152 webp): 0 에스팀랩 · 1 사주도사 · 2 한국창작인복지재단
@@ -1606,18 +1630,22 @@ function buildingGeo(w, h, d, tileW, tileH) {
 }
 function labelTexture(lines, o = {}) {
   const w = o.w || 512, h = o.h || 256;
-  const c = makeCanvas(w, h), x = c.getContext('2d');
-  if (o.bg) { x.fillStyle = o.bg; x.fillRect(0, 0, w, h); }
-  if (o.border) { x.strokeStyle = o.border; x.lineWidth = o.bw || 8; const r = o.bw || 8; x.strokeRect(r, r, w - 2 * r, h - 2 * r); }
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  const n = lines.length;
-  lines.forEach((ln, i) => {
-    const size = ln.size || 64;
-    x.font = `${ln.weight || 800} ${size}px ${KFONT}`;
-    x.fillStyle = ln.color || o.fg || '#fff';
-    x.fillText(ln.text, w / 2 + (ln.dx || 0), ln.y !== undefined ? ln.y : h * (i + 1) / (n + 1));
-  });
-  return canvasTex(c, { aniso: 8 });
+  function draw() {
+    const c = makeCanvas(w, h), x = c.getContext('2d');
+    if (o.bg) { x.fillStyle = o.bg; x.fillRect(0, 0, w, h); }
+    if (o.border) { x.strokeStyle = o.border; x.lineWidth = o.bw || 8; const r = o.bw || 8; x.strokeRect(r, r, w - 2 * r, h - 2 * r); }
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    const n = lines.length;
+    lines.forEach((ln, i) => {
+      const size = ln.size || 64;
+      x.font = `${ln.weight || 800} ${size}px ${KFONT}`;
+      x.fillStyle = ln.color || o.fg || '#fff';
+      x.fillText(BridgeLocale.translate(ln.text), w / 2 + (ln.dx || 0), ln.y !== undefined ? ln.y : h * (i + 1) / (n + 1), w - 2 * (o.bw || 8));
+    });
+    return c;
+  }
+  const texture = canvasTex(draw(), { aniso: 8 });
+  return lines.some(line => /[가-힣]/.test(line.text)) ? BridgeLocale.artwork(texture, draw) : texture;
 }
 
 function buildWorld(scene) {
@@ -2806,11 +2834,14 @@ function footGeo(L) { return merge([xf(rbox(0.108, 0.09, 0.265, 0.038, L.shoes, 
 const _vestTex = {};
 function vestBackTex(text) {
   if (_vestTex[text]) return _vestTex[text];
-  const c = makeCanvas(256, 128), x = c.getContext('2d');
-  x.clearRect(0, 0, 256, 128);
-  x.font = `900 ${text.length > 2 ? 62 : 84}px ${KFONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#1b2740';
-  x.fillText(text, 128, 66);
-  _vestTex[text] = canvasTex(c, { aniso: 8 });
+  function draw() {
+    const c = makeCanvas(256, 128), x = c.getContext('2d');
+    x.clearRect(0, 0, 256, 128);
+    x.font = `900 ${text.length > 2 ? 62 : 84}px ${KFONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#1b2740';
+    x.fillText(BridgeLocale.translate(text), 128, 66, 246);
+    return c;
+  }
+  _vestTex[text] = BridgeLocale.artwork(canvasTex(draw(), { aniso: 8 }), draw);
   return _vestTex[text];
 }
 
@@ -6295,6 +6326,7 @@ const Input = {
     this.stage = stage;
     const K = this.keys;
     window.addEventListener('keydown', (e) => {
+      if (e.target.closest?.('[data-bridge-language]')) return;
       if (e.code === 'KeyP' && G.phase === 'play' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         if (!e.repeat) { if (G.paused) Game.resume(); else Game.pause(); }
@@ -6426,14 +6458,14 @@ const UI = {
     $('btnNext').addEventListener('click', () => Game.afterSummary());
     $('btnPromo').addEventListener('click', () => Game.afterPromo());
     $('btnPause').addEventListener('click', () => Game.pause());
-    $('pause').addEventListener('click', (e) => { if (!e.target.closest('a')) Game.resume(); });
+    $('pause').addEventListener('click', (e) => { if (!e.target.closest('a, .bridge-language')) Game.resume(); });
     $('pause').addEventListener('cancel', (e) => { e.preventDefault(); Game.resume(); });
     const d = new Date();
     this.dateStr = `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`;
     this.dateLong = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
-    $('introDate').textContent = this.dateLong; $('prDate').textContent = this.dateLong;
-    $('inBudget').textContent = `하루 ${won(MONEY.base[0])} · 징수한 과태료`;
-    $('inRank').textContent = `무사고 ${RANK_NEED[0]}일 연속`;
+    BridgeLocale.text($('introDate'), this.dateLong); BridgeLocale.text($('prDate'), this.dateLong);
+    BridgeLocale.text($('inBudget'), `하루 ${won(MONEY.base[0])} · 징수한 과태료`);
+    BridgeLocale.text($('inRank'), `무사고 ${RANK_NEED[0]}일 연속`);
     for (let i = 0; i < 12; i++) { const el = document.createElement('i'); el.className = 'mark'; el.hidden = true; el.appendChild(document.createElement('b')); $('marks').appendChild(el); this.marks.push(el); }
     this.rdots = []; this.rUp = 1; this._ms = [];
     for (let i = 0; i < 26; i++) { const el = document.createElement('b'); el.className = 'dot'; el.hidden = true; $('radar').appendChild(el); this.rdots.push(el); }
@@ -6442,18 +6474,18 @@ const UI = {
   setupIntro(saved) {
     const s = $('btnStart'), r = $('btnResume');
     if (saved) {
-      r.hidden = false; r.innerHTML = `${saved.org.endingRecord ? '엔딩 다시 보기' : '이어서 근무'}<small>${saved.day}일차 마침 · ${RANK[saved.org.stage] || RANK[0]}</small>`;
-      s.textContent = '처음부터 다시'; s.classList.add('ghost'); $('intro').classList.add('has-save');
+      r.hidden = false; BridgeLocale.html(r, `${saved.org.endingRecord ? '엔딩 다시 보기' : '이어서 근무'}<small>${saved.day}일차 마침 · ${RANK[saved.org.stage] || RANK[0]}</small>`);
+      BridgeLocale.text(s, '처음부터 다시'); s.classList.add('ghost'); $('intro').classList.add('has-save');
       this.primaryAction = () => Game.resumeSaved();
     } else {
-      r.hidden = true; s.textContent = '서명하고 근무 시작'; s.classList.remove('ghost'); $('intro').classList.remove('has-save');
+      r.hidden = true; BridgeLocale.text(s, '서명하고 근무 시작'); s.classList.remove('ghost'); $('intro').classList.remove('has-save');
       this.primaryAction = () => Game.startNew();
     }
   },
   showIntro() { const i = $('intro'); i.hidden = false; i.classList.remove('out'); void i.offsetWidth; i.classList.add('in'); },
   ready() { $('btnStart').disabled = false; $('btnResume').disabled = false; },
   clock() { const m = Math.floor(clamp(G.shiftT / G.SHIFT, 0, 1) * 540); return pad2(9 + Math.floor(m / 60)) + ':' + pad2(m % 60); },
-  set(id, v) { if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; return true; } return false; },
+  set(id, v) { if (this.last[id] !== v) { this.last[id] = v; BridgeLocale.text($(id), v); return true; } return false; },
   flag(key, on, fn) { if (this.last[key] !== on) { this.last[key] = on; fn(on); } },
   frame() {
     const ph = G.phase;
@@ -6477,7 +6509,7 @@ const UI = {
     this.flag('deskmode', !field, (on) => $('hud').classList.toggle('deskmode', on));
     const kneel = Player.st === 'kneel' && field;
     const mode = kneel ? 'issue' : (Player.cand && Player.cand.billable() ? 'ready' : 'idle');
-    if (this.last.grab !== mode) { this.last.grab = mode; const b = $('btnGrab'); b.classList.toggle('ready', mode === 'ready'); b.classList.toggle('issue', mode === 'issue'); $('grabLabel').textContent = kneel ? '발부' : '붙잡기'; }
+    if (this.last.grab !== mode) { this.last.grab = mode; const b = $('btnGrab'); b.classList.toggle('ready', mode === 'ready'); b.classList.toggle('issue', mode === 'issue'); BridgeLocale.text($('grabLabel'), kneel ? '발부' : '붙잡기'); }
     this.flag('occ', st.occur > 0, (on) => { $('hOccurWrap').classList.toggle('alert', on); $('hStreakWrap').classList.toggle('alert', on); });
     // 킥보드
     const kick = field && Player.canKick();
@@ -6582,7 +6614,7 @@ const UI = {
       if (sx < 24 || sx > W - 24 || sy < 74 || sy > H - 40) continue;
       const el = marks[n++];
       if (el._cls !== m.cls) { el._cls = m.cls; el.className = 'mark ' + m.cls; }
-      if (el._text !== m.text) { el._text = m.text; el.firstChild.textContent = m.text; }
+      if (el._text !== m.text) { el._text = m.text; BridgeLocale.text(el.firstChild, m.text); }
       el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) scale(${m.sc.toFixed(2)})`;
       const op = m.pr === 0 ? clamp(1.25 - m.d / 110, 0.55, 1) : 1; if (el._op !== op) { el._op = op; el.style.opacity = op.toFixed(2); }
       if (el.hidden) el.hidden = false;
@@ -6628,7 +6660,7 @@ const UI = {
   // 사람 머리 위에 잠깐 뜨는 글 (고지서 발부·우편 고지)
   anchor(o, h, cls, text, life, follow) {
     if (this.anchors.length > 14) return;
-    const el = document.createElement('div'); el.className = cls; el.textContent = text; el.style.opacity = '0'; $('bubbles').appendChild(el);
+    const el = document.createElement('div'); el.className = cls; BridgeLocale.text(el, text); el.style.opacity = '0'; $('bubbles').appendChild(el);
     this.anchors.push({ el, o: follow ? o : { x: o.x, y: o.y, z: o.z }, h, until: G.time + life, born: G.time });
   },
   tick(p, text) {
@@ -6654,15 +6686,15 @@ const UI = {
   hideIntro() { const i = $('intro'); i.classList.remove('in'); i.classList.add('out'); setTimeout(() => { if (i.classList.contains('out')) i.hidden = true; }, 420); },
   toast(title, sub, kind) {
     const el = document.createElement('div'); el.className = 'toast ' + (kind || '');
-    el.innerHTML = `<b></b><span></span>`; el.firstChild.textContent = title; el.lastChild.textContent = sub || '';
+    BridgeLocale.html(el, `<b></b><span></span>`); BridgeLocale.text(el.firstChild, title); BridgeLocale.text(el.lastChild, sub || '');
     $('toasts').appendChild(el); setTimeout(() => el.classList.add('out'), 2300); setTimeout(() => el.remove(), 2800);
     while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
   },
-  note(text) { const n = $('note'); n.textContent = text; n.classList.remove('show'); void n.offsetWidth; n.classList.add('show'); },
+  note(text) { const n = $('note'); BridgeLocale.text(n, text); n.classList.remove('show'); void n.offsetWidth; n.classList.add('show'); },
   // 공문: 조례 공포, 포상 같은 통보
   notice(title, body, seal) {
     const n = $('notice');
-    $('ntTitle').textContent = title; $('ntBody').textContent = body; $('ntSeal').textContent = seal || '공포';
+    BridgeLocale.text($('ntTitle'), title); BridgeLocale.text($('ntBody'), body); BridgeLocale.text($('ntSeal'), seal || '공포');
     n.hidden = false; n.classList.remove('in', 'out'); void n.offsetWidth; n.classList.add('in');
     clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => { n.classList.add('out'); n.classList.remove('in'); setTimeout(() => { if (n.classList.contains('out')) n.hidden = true; }, 420); }, 3600);
@@ -6672,9 +6704,9 @@ const UI = {
   report(p, streak) {
     const el = document.createElement('div'); el.className = 'slip';
     const first = G.stat.occur <= 1 && streak > 0;
-    el.innerHTML = `<h4>관할 내 발생 보고</h4><p class="n"><b>1</b>건</p><p class="w"></p><p class="t"></p><p class="r"></p><i class="seal">보고<br>완료</i>`;
-    el.querySelector('.w').textContent = this.where(p); el.querySelector('.t').textContent = this.dateStr + ' ' + this.clock();
-    el.querySelector('.r').textContent = first ? `무사고 ${streak}일 → 0일` : '무사고 0일';
+    BridgeLocale.html(el, `<h4>관할 내 발생 보고</h4><p class="n"><b>1</b>건</p><p class="w"></p><p class="t"></p><p class="r"></p><i class="seal">보고<br>완료</i>`);
+    BridgeLocale.text(el.querySelector('.w'), this.where(p)); BridgeLocale.text(el.querySelector('.t'), this.dateStr + ' ' + this.clock());
+    BridgeLocale.text(el.querySelector('.r'), first ? `무사고 ${streak}일 → 0일` : '무사고 0일');
     $('reports').appendChild(el);
     setTimeout(() => el.classList.add('stamped'), 420); setTimeout(() => el.classList.add('out'), 4000); setTimeout(() => el.remove(), 4600);
     while ($('reports').children.length > 3) $('reports').firstChild.remove();
@@ -6682,27 +6714,27 @@ const UI = {
   sheetOpen(p, off) {
     this.sheetFor = p; G.serial++;
     const o = OFF[off], base = fineBase(off, p), pay = fineOnSite(off, p);
-    $('sNo').textContent = '제 ' + String(G.serial).padStart(4, '0') + ' 호';
-    $('sName').textContent = p.name; $('sWhen').textContent = this.dateStr + ' ' + this.clock();
-    $('sWhere').textContent = '한강 ○○대교 ' + this.where(p);
-    $('sWhat').textContent = o.name + (p.visits > 0 ? ` (${p.visits + 1}회차)` : ''); $('sRule').textContent = o.rule;
-    $('sBase').textContent = won(base);
-    $('sDisc').textContent = '−' + won(base - pay); $('sPay').textContent = won(pay);
+    BridgeLocale.text($('sNo'), '제 ' + String(G.serial).padStart(4, '0') + ' 호');
+    BridgeLocale.text($('sName'), p.name); BridgeLocale.text($('sWhen'), this.dateStr + ' ' + this.clock());
+    BridgeLocale.text($('sWhere'), '한강 ○○대교 ' + this.where(p));
+    BridgeLocale.text($('sWhat'), o.name + (p.visits > 0 ? ` (${p.visits + 1}회차)` : '')); BridgeLocale.text($('sRule'), o.rule);
+    BridgeLocale.text($('sBase'), won(base));
+    BridgeLocale.text($('sDisc'), '−' + won(base - pay)); BridgeLocale.text($('sPay'), won(pay));
     const s = $('sheet'); s.hidden = false; s.classList.remove('out', 'stamped', 'void'); void s.offsetWidth; s.classList.add('in');
-    $('sSeal').textContent = '발부';
+    BridgeLocale.text($('sSeal'), '발부');
     $('hud').classList.add('sheeting');
   },
   sheetStamp() { $('sheet').classList.add('stamped'); },
   sheetClose(label) {
     const s = $('sheet'); if (s.hidden) return;
-    if (label === '미발부') { $('sSeal').textContent = '미발부'; s.classList.add('stamped', 'void'); }
+    if (label === '미발부') { BridgeLocale.text($('sSeal'), '미발부'); s.classList.add('stamped', 'void'); }
     s.classList.add('out'); s.classList.remove('in');
     setTimeout(() => { if (s.classList.contains('out')) { s.hidden = true; s.classList.remove('void'); } }, 380);
     $('hud').classList.remove('sheeting'); this.sheetFor = null;
   },
   money(amount, p) {
     const v = this._v.set(p.x, p.y + 1.5, p.z).project(Cam.cam);
-    const el = document.createElement('div'); el.className = 'pop'; el.textContent = '+' + won(amount);
+    const el = document.createElement('div'); el.className = 'pop'; BridgeLocale.text(el, '+' + won(amount));
     el.style.left = clamp((v.x * 0.5 + 0.5) * 100, 12, 88) + '%'; el.style.top = clamp((-v.y * 0.5 + 0.5) * 100, 14, 70) + '%';
     $('pops').appendChild(el); setTimeout(() => el.remove(), 1500);
   },
@@ -6718,7 +6750,7 @@ const UI = {
   transit(on) {
     if (this.last.transit === on) return; this.last.transit = on;
     $('transit').hidden = !on;
-    if (on) $('trHow').textContent = ['', '문을 나서는 중', '계단으로 내려가는 중', '엘리베이터로 내려가는 중'][Org.stage];
+    if (on) BridgeLocale.text($('trHow'), ['', '문을 나서는 중', '계단으로 내려가는 중', '엘리베이터로 내려가는 중'][Org.stage]);
   },
   transitTick(t, all) {
     const floors = [1, 1, 3, 28][Org.stage], u = clamp(t / Math.max(all, 0.01), 0, 1);
@@ -6747,9 +6779,9 @@ const UI = {
     rows.push(`<tr class="total"><th>관할 내 발생</th><td class="${st.occur ? 'neg' : ''}">${st.occur}건</td></tr>`);
     rows.push(`<tr class="total2"><th>무사고</th><td class="${Org.streak ? '' : 'neg'}">${Org.streak}일${Org.streak > 1 ? ' 연속' : ''}</td></tr>`);
     if (Org.cover.ordered) add(Org.cover.panels >= Cover.all ? '보강 공사 준공' : '보강 공사', `${Org.cover.panels}/${Cover.all}칸`, `무사고 ${Org.cover.safe}/${Cover.target}일`);
-    $('mRows').innerHTML = rows.join('');
-    $('mDay').textContent = `제 ${G.day} 일 · ${st.rank0 || Org.name()} · ${st.zone0 || Zone.name()}`;
-    $('btnNext').textContent = '확인';
+    BridgeLocale.html($('mRows'), rows.join(''));
+    BridgeLocale.text($('mDay'), `제 ${G.day} 일 · ${st.rank0 || Org.name()} · ${st.zone0 || Zone.name()}`);
+    BridgeLocale.text($('btnNext'), '확인');
     const s = $('summary'); s.hidden = false; s.classList.remove('out'); void s.offsetWidth; s.classList.add('in'); s.scrollTop = 0;
     this.primaryAction = () => Game.afterSummary();
   },
@@ -6763,14 +6795,14 @@ const UI = {
   // 승격 임명장 (need: 이번 승격에 든 무사고 연속 일수)
   showPromo(need) {
     const st = Org.stage;
-    $('prRank').textContent = st === 3 ? '교장(橋長)' : RANK[st]; $('prJosa').textContent = st === 3 ? '으로' : '로';
-    $('prWhy').textContent = `무사고 ${need}일 연속`;
-    $('prZone').textContent = Zone.name();
-    $('prPlace').textContent = RANK_PLACE[st];
-    $('prBudget').textContent = `하루 ${won(Org.baseBudget())}` + (MONEY.grant[st] ? ` · 정비비 ${won(MONEY.grant[st])}` : '');
-    $('prPerm').textContent = RANK_PERM[st];
+    BridgeLocale.text($('prRank'), st === 3 ? '교장(橋長)' : RANK[st]); BridgeLocale.text($('prJosa'), st === 3 ? '으로' : '로');
+    BridgeLocale.text($('prWhy'), `무사고 ${need}일 연속`);
+    BridgeLocale.text($('prZone'), Zone.name());
+    BridgeLocale.text($('prPlace'), RANK_PLACE[st]);
+    BridgeLocale.text($('prBudget'), `하루 ${won(Org.baseBudget())}` + (MONEY.grant[st] ? ` · 정비비 ${won(MONEY.grant[st])}` : ''));
+    BridgeLocale.text($('prPerm'), RANK_PERM[st]);
     $('prNextRow').hidden = st >= 3;
-    if (st < 3) $('prNext').textContent = `${RANK[st + 1]} · 무사고 ${RANK_NEED[st]}일 연속`;
+    if (st < 3) BridgeLocale.text($('prNext'), `${RANK[st + 1]} · 무사고 ${RANK_NEED[st]}일 연속`);
     this.paper('promo', true);
     this.primaryAction = () => Game.afterPromo();
   },
@@ -6923,19 +6955,19 @@ const Desk = {
     return `<div class="docpaper${stamped ? ' stamped' : ''}"><h4>${DOC_NAME[d.kind] || '과태료 부과'}</h4><dl><div><dt>대상</dt><dd>${d.who || '—'}</dd></div><div><dt>금액</dt><dd>${won(d.amount)}</dd></div></dl><i class="seal">결재</i></div>`;
   },
   // 바뀐 곳만 다시 그린다 (누르는 도중에 단추가 바뀌지 않게)
-  put(key, id, html) { if (this['_' + key] !== html) { this['_' + key] = html; $(id).innerHTML = html; return true; } return false; },
+  put(key, id, html) { if (this['_' + key] !== html) { this['_' + key] = html; BridgeLocale.html($(id), html); return true; } return false; },
   render() {
     if (!this.isOpen) return;
     const ts = this.tabs();
     if (!ts.some((t) => t[0] === this.tab)) this.tab = ts[0][0];
     if (this.html === null) { this._tabs = this._body = this._foot = null; this.html = ''; }
-    $('dOrg').textContent = Org.name();
+    BridgeLocale.text($('dOrg'), Org.name());
     // 좁은 화면에서는 항목 사이에서만 줄을 바꾼다
     const subs = [this.mode === 'manage' ? `${G.day}일차 근무 마침` : `${G.day}일차 · ${UI.clock()}`, `무사고 ${G.phase === 'play' && G.stat.occur > 0 ? 0 : Org.streak}일`];
     if (this.mode === 'manage') subs.push(`오늘 밤 공사 ${Org.jobs}/${JOBS}건`);
     const sub = subs.map((x, i) => `<span>${x}${i < subs.length - 1 ? ' ·' : ''}</span>`).join(' ');
-    if (this._sub !== sub) { this._sub = sub; $('dSub').innerHTML = sub; }
-    const c = $('dCash'); c.textContent = (Org.cash < 0 ? '−' : '') + won(Math.abs(Org.cash)); c.classList.toggle('neg', Org.cash < 0);
+    if (this._sub !== sub) { this._sub = sub; BridgeLocale.html($('dSub'), sub); }
+    const c = $('dCash'); BridgeLocale.text(c, (Org.cash < 0 ? '−' : '') + won(Math.abs(Org.cash))); c.classList.toggle('neg', Org.cash < 0);
     this.put('tabs', 'dTabs', ts.map(([id, name]) => `<button type="button" data-act="tab" data-tab="${id}" class="${id === this.tab ? 'on' : ''}">${name}${id === 'sign' && Org.docs.length ? `<em>${Org.docs.length}</em>` : ''}</button>`).join(''));
     const body = $('dBody'), top = body.scrollTop;
     if (this.put('body', 'dBody', this.renderTab())) body.scrollTop = top;
@@ -7103,8 +7135,8 @@ const Game = {
   startNew() {
     if (G.phase !== 'intro') return;
     if (this.saved && !this.armNew) { // 저장된 기록을 지우는 일이라 한 번 더 누르게 한다
-      this.armNew = 1; $('btnStart').innerHTML = '한 번 더 누르면 시작<small>근무 기록이 지워집니다</small>';
-      setTimeout(() => { this.armNew = 0; if (G.phase === 'intro' && this.saved) $('btnStart').textContent = '처음부터 다시'; }, 3200);
+      this.armNew = 1; BridgeLocale.html($('btnStart'), '한 번 더 누르면 시작<small>근무 기록이 지워집니다</small>');
+      setTimeout(() => { this.armNew = 0; if (G.phase === 'intro' && this.saved) BridgeLocale.text($('btnStart'), '처음부터 다시'); }, 3200);
       return;
     }
     Save.clear(); this.saved = null; this.armNew = 0;
@@ -7180,10 +7212,10 @@ const Game = {
     if (Org.cover.panels >= Cover.all && !Org.endingRecord) {
       const rows = Array.from($('mRows').rows, row => {
         const [th, td] = row.cells;
-        return [th.firstChild.textContent.trim(), th.querySelector('small')?.textContent || '', td.textContent,
+        return [BridgeLocale.source(th.firstChild).trim(), BridgeLocale.source(th.querySelector('small')), BridgeLocale.source(td),
           row.className, td.classList.contains('neg') || row.classList.contains('neg')];
       });
-      Org.endingRecord = { rows, heading: $('mDay').textContent, issued: Date.now(), seen: false };
+      Org.endingRecord = { rows, heading: BridgeLocale.source($('mDay')), issued: Date.now(), seen: false };
       Save.write();
       this.openEnding();
       return;
@@ -7199,19 +7231,19 @@ const Game = {
     G.phase = 'ending'; Input.enabled = false; Input.releaseAll(); Sfx.suspend();
     UI.primaryAction = null; UI.showHud(false);
     const frame = document.createElement('iframe');
-    frame.id = 'endingScreen'; frame.title = '생명의 다리 · 근무 기록'; frame.allow = 'autoplay';
+    frame.id = 'endingScreen'; BridgeLocale.attr(frame, 'title', '생명의 다리 · 근무 기록'); frame.allow = 'autoplay';
     frame.style.visibility = 'hidden';
     const retry = () => {
       clearTimeout(timer);
       if (!frame.isConnected) return;
       frame.remove(); $('app').inert = false; G.phase = 'summary';
-      $('mDay').textContent = Org.endingRecord.heading;
+      BridgeLocale.text($('mDay'), Org.endingRecord.heading);
       const body = $('mRows'); body.replaceChildren();
       for (const [name, note, value] of Org.endingRecord.rows) {
         const row = body.insertRow(); const th = document.createElement('th');
-        th.textContent = note ? name + ' · ' + note : name; row.append(th); row.insertCell().textContent = value;
+        BridgeLocale.text(th, note ? name + ' · ' + note : name); row.append(th); BridgeLocale.text(row.insertCell(), value);
       }
-      UI.paper('summary', true); $('btnNext').textContent = '엔딩 다시 열기';
+      UI.paper('summary', true); BridgeLocale.text($('btnNext'), '엔딩 다시 열기');
       UI.primaryAction = () => this.afterSummary(); $('btnNext').focus();
     };
     const timer = setTimeout(retry, 15000);

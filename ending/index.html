@@ -11,12 +11,15 @@
   <link rel="preload" href="assets/day.webp" as="image">
   <link rel="preload" href="assets/document.woff" as="font" type="font/woff" crossorigin>
   <link rel="stylesheet" href="ending.css">
+  <script src="../bridge-messages.js"></script>
+  <script src="../bridge-i18n.js"></script>
   <script src="ending.js" defer></script>
 </head>
 <body data-scene="loading">
   <main id="ending">
     <div id="daylight" aria-hidden="true"></div>
     <header class="game-mark"><img src="assets/seal.png" alt="">생명의 다리</header>
+    <label class="bridge-language"><span>언어</span><select data-bridge-language aria-label="언어"></select></label>
     <button id="sound" type="button" aria-label="소리" aria-pressed="true" title="소리 끄기">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><g class="waves"><path d="M15.5 8a6 6 0 0 1 0 8M18.5 5a10 10 0 0 1 0 14"/></g><path class="cross" d="m16 9 5 6m0-6-5 6"/></svg>
     </button>
@@ -48,10 +51,12 @@
         <div class="lower-third" aria-hidden="true"><span>사회</span><strong>한강 교량서 흉기 난동…경찰 출동</strong></div>
       </div>
       <p class="opening-caption" aria-hidden="true">다음 소식입니다.</p>
+      <p class="report-caption" aria-hidden="true">오늘 오후, 서울의 한 다리에서 흉기 난동이 벌어져 경찰이 출동했습니다.</p>
       <nav class="closing" id="closing" aria-label="근무 종료" hidden><button id="replay" type="button">다시 보기</button><button id="return" type="button">첫 화면으로</button></nav>
     </section>
     <p class="sr" id="news-text" aria-live="polite"></p>
     <audio id="reader" data-src="assets/bulletin.mp3" preload="auto" playsinline></audio>
   </main>
+  <script>BridgeLocale.bind();</script>
 </body>
 </html>
