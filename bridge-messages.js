@@ -1,6 +1,6 @@
 // English, Japanese, Simplified Chinese and Traditional Chinese, keyed by the original game text.
 const bridgeMessages = {
-  "생명의 다리": ["Not on My Bridge","いのちの橋","生命之桥","生命之橋"],
+  "생명의 다리": ["Bridge of Life","いのちの橋","生命之桥","生命之橋"],
   "생명의 다리 위에서 온이 사원증을 단 자살방지사가 행인에게 고지서를 건네는 모습": ["An officer wearing an Oni ID badge hands a pedestrian a citation on the bridge.","橋の上でオニの職員証をつけた自殺防止員が通行人に納付通知書を手渡す。","桥上，佩戴 Oni 工作证的自杀预防员向行人递交罚款通知书。","橋上，佩戴 Oni 工作證的自殺預防員向行人遞交罰款通知書。"],
   "앞": ["Ahead","前","前","前"],
   "뒤": ["Back","後ろ","后","後"],
@@ -355,7 +355,7 @@ const bridgeMessages = {
   "내절단 덮개 공사": ["Walkway reinforcement","耐切断性の歩道補強工事","防切割顶棚工程","防切割頂棚工程"],
   "{0}곳 · {1}": ["{0} sites · {1}","{0}か所・{1}","{0}处 · {1}","{0}處 · {1}"],
   "허술한 곳": ["Weak spots","不備箇所","薄弱点","薄弱點"],
-  "생명의 다리 · 근무 기록": ["Not on My Bridge · Shift Record","いのちの橋・勤務記録","生命之桥 · 值勤记录","生命之橋 · 值勤記錄"],
+  "생명의 다리 · 근무 기록": ["Bridge of Life · Shift Record","いのちの橋・勤務記録","生命之桥 · 值勤记录","生命之橋 · 值勤記錄"],
   "엔딩 다시 열기": ["Reopen ending","エンディングを開き直す","重新打开结局","重新開啟結局"],
   "무사고 {0}일 달성": ["{0} incident-free days reached","無事故{0}日達成","已连续{0}天无事故","已連續{0}天無事故"],
   "포상금 {0}": ["Bonus {0}","報奨金{0}","奖金{0}","獎金{0}"],
