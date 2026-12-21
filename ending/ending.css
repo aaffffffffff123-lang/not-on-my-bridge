@@ -123,3 +123,20 @@ html:lang(en) .stamp{font-size:10px;letter-spacing:0}
 @media(max-height:600px) and (min-aspect-ratio:1/1){.bridge-language{right:8px;top:60px}}
 html:lang(ja) body,html:lang(zh) body{word-break:normal}
 @media(max-width:420px){.game-mark{max-width:calc(100% - 168px);font-size:14px}}
+@supports not (inset: 0) {
+  #daylight, #daylight::after, #broadcast, .footage,.footage img, .footage::after {
+    top: 0; right: 0; bottom: 0; left: 0;
+  }
+  .sheet::before {
+    top: 10px; right: 10px; bottom: 10px; left: 10px;
+  }
+  @media (max-height: 600px) and (min-aspect-ratio: 1/1) {
+    .sheet::before { top: 6px; right: 6px; bottom: 6px; left: 6px; }
+  }
+  @media (max-width: 740px) and (min-height: 520px) {
+    #daylight { top: auto; right: auto; bottom: auto; left: auto; }
+  }
+  @supports (width: 1cqw) {
+    .footage { top: 50%; right: auto; bottom: auto; left: 50%; }
+  }
+}

@@ -515,6 +515,14 @@ html:lang(en) .sign .issuer{margin-left:auto;letter-spacing:0}
 html:lang(en) .seggrid.six :is(.gh,.cell){white-space:normal;overflow-wrap:anywhere;line-height:1.15}
 html:lang(en) .dhead .sub span,html:lang(en) .ledger td{white-space:normal}
 html:lang(en) .docgrid>div,.terms dd{min-width:0}
+@supports not (inset: 0) {
+  #app, #gl, #stage, #hud,#over, #marks,#bubbles, #pops, #pause, #fatal,#lost, #endingScreen {
+    top: 0; right: 0; bottom: 0; left: 0;
+  }
+  .doc::before {
+    top: 10px; right: 10px; bottom: 10px; left: 10px;
+  }
+}
 </style>
 </head>
 <body>
