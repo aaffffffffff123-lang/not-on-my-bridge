@@ -2674,6 +2674,7 @@ const Build = {
   scene: null, fence: cells0(null), elec: cells0(null), wire: cells0(null),
   reinforcement: cells0(null),
   roadFence: [null, null], roof: [null, null], panels: [null, null], roofHoles: [], weakMeshes: [],
+  roofTop: [null, null], reinforcementTop: cells0(null),
   cctv: [null, null], slogan: null, statue: null, tv: null, tvMan: null, office: [null, null, null, null], deskView: false, doorOpen: false, signs: null, signStage: -1,
   init(scene) { this.scene = scene; this.fenceGeo = null; this.sync(); },
   add(o, shadow) { if (shadow) o.castShadow = true; fixed(o); this.scene.add(o); return o; },
@@ -2770,6 +2771,24 @@ const Build = {
       parts.push(xf(box(3.55, 0.06, 0.08, 0x8da2aa), cx, y + 0.13, z));
     }
     return this.add(new T.Mesh(merge(parts), this.whiteMat), false);
+  },
+  // 책상·엘리베이터에서 내려다보는 덮개. 밑을 걷는 사람이 비쳐 보이게 반투명으로 그리고, 보강한 칸은 강판 색으로 덮어 어디까지 됐는지 보이게 한다.
+  topMat(opacity) {
+    const m = this.topMats || (this.topMats = {});
+    return m[opacity] || (m[opacity] = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity, depthWrite: false }));
+  },
+  makeTop(s, z0, z1, look) {
+    const x = (s === 0 ? 1 : -1) * 12.19, y = BR.CURB + 2.66, mid = (z0 + z1) / 2, len = z1 - z0;
+    const flat = (w, d, px, pz, color) => paint(xf(new T.PlaneGeometry(w, d), px, y, pz, -PI / 2), color);
+    const seams = [flat(0.16, len, x - 1.72, mid, look.seam), flat(0.16, len, x + 1.72, mid, look.seam)];
+    for (let z = z0 + look.step / 2; z < z1; z += look.step) seams.push(flat(3.3, 0.16, x, z, look.seam));
+    const grp = new T.Group();
+    [[flat(3.5, len, x, mid, look.color)], seams].forEach((parts, k) => {
+      const m = new T.Mesh(merge(parts), this.topMat(k ? 0.85 : look.opacity));
+      m.renderOrder = look.order + k; fixed(m); grp.add(m);
+    });
+    fixed(grp); this.scene.add(grp);
+    return grp;
   },
   makeCctv(s) {
     const side = s === 0 ? 1 : -1;
@@ -3140,12 +3159,16 @@ const Build = {
         const sealed = Cover.sealed(s, g);
         if (sealed && !this.reinforcement[s][g]) this.reinforcement[s][g] = this.makeReinforcement(s, g);
         if (this.reinforcement[s][g]) this.reinforcement[s][g].visible = sealed && !this.deskView;
+        if (sealed && !this.reinforcementTop[s][g]) this.reinforcementTop[s][g] = this.makeTop(s, SEG[g][0], SEG[g][1], { color: 0x7f9aa3, opacity: 0.88, seam: 0x5d767f, step: 4, order: 3 });
+        if (this.reinforcementTop[s][g]) this.reinforcementTop[s][g].visible = sealed && this.deskView;
         if (this.fence[s][g]) this.fence[s][g].visible = !!Org.fence[s][g] && !under;
         if (this.elec[s][g]) { this.elec[s][g].visible = !!Org.elec[s][g] && !under; this.elec[s][g].signs.visible = !!Org.elec[s][g] && !under; }
         if (this.wire[s][g]) this.wire[s][g].visible = !!Org.wire[s][g] && !under;
       }
       if (this.roadFence[s]) this.roadFence[s].visible = !!Org.roadFence[s];
       if (this.roof[s]) { this.roof[s].visible = !!Org.roof[s] && !this.deskView; this.panels[s].visible = !!Org.roof[s] && !this.deskView; }
+      if (Org.roof[s] && !this.roofTop[s]) this.roofTop[s] = this.makeTop(s, -90, 90, { color: 0xf6f9fb, opacity: 0.62, seam: 0xb4c3cc, step: 5, order: 1 });
+      if (this.roofTop[s]) this.roofTop[s].visible = !!Org.roof[s] && this.deskView;
       if (this.cctv[s]) this.cctv[s].visible = !!Org.cctv[s];
     }
     if (Org.pr.slogan && !this.slogan) this.slogan = this.makeSlogan();
@@ -7741,7 +7764,9 @@ const Game = {
     this.renderer = renderer;
     renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.NoToneMapping;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
-    G.quality.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // 태블릿은 화면이 넓어 폰과 같은 배율이면 두 배 넘게 많은 점을 그린다. 낮춰도 눈에 띄지 않는 만큼만 낮춘다.
+    const tablet = G.isTouch && Math.min(window.screen.width, window.screen.height) >= 600;
+    G.quality.dpr = Math.min(window.devicePixelRatio || 1, tablet ? 1.5 : 2);
     G.quality.shadow = 2048;
     Org.reset();
     this.saved = Save.read();
